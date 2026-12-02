@@ -16,14 +16,6 @@
   <version>0.0.1-SNAPSHOT</version>
   <name>pixora-user-service</name>
   <description>User profiles and follow relationships</description>
-  <url>https://github.com/JaouadiOussama/pixora-user-service</url>
-
-  <licenses>
-    <license>
-      <name>Apache License 2.0</name>
-      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
-    </license>
-  </licenses>
 
   <properties>
     <java.version>25</java.version>
@@ -85,11 +77,6 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-postgresql</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.testcontainers</groupId>
-      <artifactId>testcontainers-junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -155,32 +142,14 @@
         </executions>
       </plugin>
 
-      <!-- Unit, slice and architecture tests: *Test. Integration tests: *IT (Failsafe). -->
+      <!-- Surefire runs *Test (unit, slice, architecture); Failsafe runs *IT (integration). -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <configuration>
-          <includes>
-            <include>**/*Test.java</include>
-          </includes>
-        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
-        <configuration>
-          <includes>
-            <include>**/*IT.java</include>
-          </includes>
-        </configuration>
-        <executions>
-          <execution>
-            <goals>
-              <goal>integration-test</goal>
-              <goal>verify</goal>
-            </goals>
-          </execution>
-        </executions>
       </plugin>
 
       <plugin>
