@@ -1,8 +1,5 @@
 package io.github.jaouadioussama.pixora.user.config;
 
-import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
-import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,17 +23,19 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(ProblemExceptionHandler.class);
 
+  private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
+
   @ExceptionHandler(Exception.class)
-  ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, HttpServletRequest request) {
-    LOG.error("Unexpected error on {}", request.getRequestURI(), exception);
-    return problem(
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        "INTERNAL_ERROR",
-        "An unexpected error occurred.",
-        request);
+  ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
+    LOG.error("Unexpected error on {}", request.getDescription(false), exception);
+    return ResponseEntity.internalServerError().body(internalError());
   }
 
-  /** Gives the errors of Spring MVC itself (404, 405, 415...) the same shape and a {@code code}. */
+  /**
+   * Gives the errors of Spring MVC itself (404, 405, 415...) the same shape and a {@code code}. A
+   * 500 raised by Spring is the same bug as any other: logged, and answered like {@link
+   * #handleUnexpected}.
+   */
   @Override
   protected @Nullable ResponseEntity<Object> handleExceptionInternal(
       Exception exception,
@@ -44,6 +43,12 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
       HttpHeaders headers,
       HttpStatusCode statusCode,
       WebRequest request) {
+    if (statusCode.is5xxServerError()) {
+      LOG.error("Server error on {}", request.getDescription(false), exception);
+    }
+    if (statusCode.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR)) {
+      return ResponseEntity.status(statusCode).headers(headers).body(internalError());
+    }
     @Nullable ResponseEntity<Object> response =
         super.handleExceptionInternal(exception, body, headers, statusCode, request);
     if (response != null && response.getBody() instanceof ProblemDetail problem) {
@@ -52,16 +57,15 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
     return response;
   }
 
-  private static ResponseEntity<ProblemDetail> problem(
-      HttpStatus status, String code, String detail, HttpServletRequest request) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-    problem.setInstance(URI.create(request.getRequestURI()));
-    problem.setProperty("code", code);
-    return ResponseEntity.status(status).body(problem);
+  private static ProblemDetail internalError() {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_DETAIL);
+    problem.setProperty("code", "INTERNAL_ERROR");
+    return problem;
   }
 
   private static String codeOf(HttpStatusCode statusCode) {
     HttpStatus status = HttpStatus.resolve(statusCode.value());
-    return status == null ? "ERROR" : status.name().toUpperCase(Locale.ROOT);
+    return status == null ? "ERROR" : status.name();
   }
 }
