@@ -1,0 +1,71 @@
+package io.github.jaouadioussama.pixora.user.config;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * The one global exception handler (conventions.md section 4.5): every error is an RFC 9457 {@code
+ * application/problem+json} with a stable {@code code}. Stack traces, SQL and class names stay in
+ * the log. {@code traceId} is added when OpenTelemetry is set up.
+ */
+@RestControllerAdvice
+class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
+
+  private static final Logger LOG = LoggerFactory.getLogger(ProblemExceptionHandler.class);
+
+  private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
+
+  @ExceptionHandler(Exception.class)
+  ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
+    LOG.error("Unexpected error on {}", request.getDescription(false), exception);
+    return ResponseEntity.internalServerError().body(internalError());
+  }
+
+  /**
+   * Gives the errors of Spring MVC itself (404, 405, 415...) the same shape and a {@code code}. A
+   * 500 raised by Spring is the same bug as any other: logged, and answered like {@link
+   * #handleUnexpected}.
+   */
+  @Override
+  protected @Nullable ResponseEntity<Object> handleExceptionInternal(
+      Exception exception,
+      @Nullable Object body,
+      HttpHeaders headers,
+      HttpStatusCode statusCode,
+      WebRequest request) {
+    if (statusCode.is5xxServerError()) {
+      LOG.error("Server error on {}", request.getDescription(false), exception);
+    }
+    if (statusCode.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR)) {
+      return ResponseEntity.status(statusCode).headers(headers).body(internalError());
+    }
+    @Nullable ResponseEntity<Object> response =
+        super.handleExceptionInternal(exception, body, headers, statusCode, request);
+    if (response != null && response.getBody() instanceof ProblemDetail problem) {
+      problem.setProperty("code", codeOf(statusCode));
+    }
+    return response;
+  }
+
+  private static ProblemDetail internalError() {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_DETAIL);
+    problem.setProperty("code", "INTERNAL_ERROR");
+    return problem;
+  }
+
+  private static String codeOf(HttpStatusCode statusCode) {
+    HttpStatus status = HttpStatus.resolve(statusCode.value());
+    return status == null ? "ERROR" : status.name();
+  }
+}
