@@ -1,0 +1,43 @@
+# pixora-user-service
+
+Owns user profiles (created on the first authenticated request) and the follow graph, in its own `user` database.
+
+The rules for all Pixora repositories live in the hub (https://github.com/JaouadiOussama/pixora), checked out next to this repository. This file holds what is specific to this one.
+
+## Before you code
+
+- Read, in the hub: `docs/architecture.md` (what this service owns and the cross-cutting rules), `docs/authentication.md` (how the JWT reaches this service) and `docs/events.md`.
+- Code follows `docs/conventions.md` and `docs/engineering-guidelines.md`; the spring-backend and postgres-flyway skills are the working checklist.
+- The API and the events are defined first in the hub's `contracts/` (`openapi/user-service.yaml`; the AsyncAPI files for events come with the first event). Implement what is merged there.
+
+## Commands
+
+| What                      | Command                                                                  |
+| ------------------------- | ------------------------------------------------------------------------ |
+| Format                    | `./mvnw spotless:apply`                                                  |
+| Fast tests (unit, slices) | `./mvnw test`                                                            |
+| Everything CI runs        | `./mvnw verify` (needs Docker: Testcontainers starts the infrastructure) |
+| Build the image           | `docker build -t pixora-user-service:local .`                            |
+| Run locally               | `./mvnw spring-boot:run` against a PostgreSQL (see below)                |
+
+The hub's Compose stack has no `user` database yet. Until it does, start any PostgreSQL with a `user` database and pass `DATABASE_URL`, `DATABASE_USER` and `DATABASE_PASSWORD` (the same variables the container reads). The service listens on `8080`.
+
+## This repository
+
+- Root package `io.github.jaouadioussama.pixora.user`. Features: `profile/`, `follow/`; plus `outbox/` and `config/`. Only `config/` exists so far.
+- Database `user`: Flyway migrations in `src/main/resources/db/migration` (`V<NNN>__<what>.sql`, the next free number).
+- Public API: `/api/v1/users/...` and `/api/v1/me/...` at the gateway, served here as `/v1/users/...`.
+- Produces: `UserProfileCreated`, `UserProfileUpdated`, `UserFollowed`, `UserUnfollowed`. Consumes: nothing.
+- The image is built by the `Dockerfile` (non-root, no configuration baked in); CI scans it with Trivy.
+
+## Rules
+
+1. **Test first.** Every change comes with a test that fails without it; a bug fix starts with a test that reproduces the bug.
+2. **Events go through the outbox**, written in the same transaction as the change. Nothing in a feature calls `KafkaTemplate`.
+3. **A migration on `main` is never edited.** Fix forward with a new one.
+4. **The service checks access itself:** the user is the JWT's subject, and every endpoint checks the caller may act on this resource.
+5. **No secrets** in code, config files, tests or logs. Configuration comes from environment variables.
+
+## Lessons
+
+<!-- finalize-task adds one line per mistake made twice in this repo: the rule, then the two PRs. -->

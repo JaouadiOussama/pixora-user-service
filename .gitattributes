@@ -1,4 +1,5 @@
 * text=auto eol=lf
+*.cmd text eol=crlf
 mvnw linguist-generated
 mvnw.cmd linguist-generated
 .mvn/wrapper/** linguist-generated
