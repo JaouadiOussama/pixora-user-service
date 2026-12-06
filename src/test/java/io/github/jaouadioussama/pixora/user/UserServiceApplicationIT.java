@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.env.Environment;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
 class UserServiceApplicationIT extends AbstractIntegrationTest {
@@ -22,5 +24,23 @@ class UserServiceApplicationIT extends AbstractIntegrationTest {
 
     assertThat(health).contains("\"status\":\"UP\"");
     assertThat(environment.getProperty("spring.threads.virtual.enabled", Boolean.class)).isTrue();
+  }
+
+  @Test
+  void shouldKeepActuatorHealthOpenAndRequireATokenOnV1() {
+    RestClient client =
+        RestClient.builder()
+            .baseUrl("http://localhost:" + port)
+            .defaultStatusHandler(status -> true, (request, response) -> {})
+            .build();
+
+    ResponseEntity<String> health =
+        client.get().uri("/actuator/health").retrieve().toEntity(String.class);
+    ResponseEntity<String> v1 = client.get().uri("/v1/anything").retrieve().toEntity(String.class);
+
+    assertThat(health.getStatusCode().value()).isEqualTo(200);
+    assertThat(v1.getStatusCode().value()).isEqualTo(401);
+    assertThat(v1.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+    assertThat(v1.getBody()).contains("\"code\":\"UNAUTHENTICATED\"");
   }
 }
