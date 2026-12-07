@@ -10,15 +10,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(ProblemExceptionHandlerTest.FailingController.class)
+// The security filter chain has its own tests (SecurityConfigTest).
+@AutoConfigureMockMvc(addFilters = false)
 @Import({ProblemExceptionHandler.class, ProblemExceptionHandlerTest.FailingController.class})
 class ProblemExceptionHandlerTest {
 
@@ -70,8 +75,38 @@ class ProblemExceptionHandlerTest {
         .andExpect(content().string(not(containsString("path variable"))));
   }
 
+  @Test
+  void shouldReturn401ProblemWhenAuthenticationFails() throws Exception {
+    mockMvc
+        .perform(get("/v1/unauthenticated"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+  }
+
+  @Test
+  void shouldReturn403ProblemWhenAccessIsDenied() throws Exception {
+    mockMvc
+        .perform(get("/v1/forbidden"))
+        .andExpect(status().isForbidden())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.status").value(403))
+        .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.traceId").doesNotExist());
+  }
+
   @RestController
   static class FailingController {
+
+    @GetMapping("/v1/unauthenticated")
+    String unauthenticated() {
+      throw new BadCredentialsException("bad");
+    }
+
+    @GetMapping("/v1/forbidden")
+    String forbidden() {
+      throw new AccessDeniedException("no");
+    }
 
     // The mapping has no {id}, so Spring itself fails the request with a 500.
     @GetMapping("/v1/unmapped")

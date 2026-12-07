@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -23,7 +25,22 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger LOG = LoggerFactory.getLogger(ProblemExceptionHandler.class);
 
+  private static final String UNAUTHENTICATED_DETAIL =
+      "Authentication is required to access this resource.";
+  private static final String FORBIDDEN_DETAIL = "You are not allowed to access this resource.";
   private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
+
+  @ExceptionHandler(AuthenticationException.class)
+  ResponseEntity<ProblemDetail> handleAuthentication() {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(problem(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", UNAUTHENTICATED_DETAIL));
+  }
+
+  @ExceptionHandler(AccessDeniedException.class)
+  ResponseEntity<ProblemDetail> handleAccessDenied() {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(problem(HttpStatus.FORBIDDEN, "FORBIDDEN", FORBIDDEN_DETAIL));
+  }
 
   @ExceptionHandler(Exception.class)
   ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
@@ -58,9 +75,12 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   private static ProblemDetail internalError() {
-    ProblemDetail problem =
-        ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_DETAIL);
-    problem.setProperty("code", "INTERNAL_ERROR");
+    return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", INTERNAL_ERROR_DETAIL);
+  }
+
+  private static ProblemDetail problem(HttpStatus status, String code, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setProperty("code", code);
     return problem;
   }
 
