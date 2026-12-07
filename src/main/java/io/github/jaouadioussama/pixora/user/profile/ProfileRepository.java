@@ -14,6 +14,8 @@ interface ProfileRepository extends Repository<Profile, UUID> {
 
   /**
    * Inserts the profile unless one with this id exists, so parallel first requests create one row.
+   * The conflict has no target on purpose: a parallel insert of the same user can also collide on
+   * the username index first, and that must count as "already there" too.
    *
    * @return 1 when the row was inserted, 0 when it was already there
    */
@@ -25,7 +27,7 @@ interface ProfileRepository extends Repository<Profile, UUID> {
           """
           INSERT INTO profile (id, username, email, created_at)
           VALUES (:id, :username, :email, now())
-          ON CONFLICT (id) DO NOTHING
+          ON CONFLICT DO NOTHING
           """)
   int insertIfAbsent(
       @Param("id") UUID id, @Param("username") String username, @Param("email") String email);
