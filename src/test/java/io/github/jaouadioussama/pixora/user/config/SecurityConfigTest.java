@@ -22,7 +22,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 class SecurityConfigTest {
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private AccessDeniedHandler accessDeniedHandler;
 
   @Test
   void shouldReturn401ProblemWhenThereIsNoToken() throws Exception {
@@ -87,12 +91,16 @@ class SecurityConfigTest {
   }
 
   @Test
-  void shouldAnswerADeniedAccessAsAForbiddenProblem() throws Exception {
-    mockMvc
-        .perform(get("/v1/denied").header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKENS.valid()))
-        .andExpect(status().isForbidden())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+  void shouldAnswerADeniedAccessOfTheFilterChainAsAForbiddenProblem() throws Exception {
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/v1/ping");
+    MockHttpServletResponse response = new MockHttpServletResponse();
+
+    accessDeniedHandler.handle(request, response, new AccessDeniedException("not yours"));
+
+    assertThat(response.getStatus()).isEqualTo(403);
+    assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    assertThat(response.getContentAsString()).contains("\"code\":\"FORBIDDEN\"");
+    assertThat(response.getHeader(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer");
   }
 
   @Test
@@ -102,11 +110,6 @@ class SecurityConfigTest {
 
   @RestController
   static class PingController {
-
-    @GetMapping("/v1/denied")
-    String denied() {
-      throw new AccessDeniedException("not yours");
-    }
 
     @GetMapping("/v1/ping")
     String ping() {

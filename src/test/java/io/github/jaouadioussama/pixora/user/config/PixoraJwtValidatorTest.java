@@ -47,6 +47,13 @@ class PixoraJwtValidatorTest {
   }
 
   @Test
+  void shouldRejectTokenWithoutExpiry() {
+    String token = tokens.token(ISSUER, AUDIENCE, null);
+
+    assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
+  }
+
+  @Test
   void shouldRejectTokenSignedByAnotherKey() {
     String token = new TestTokens().valid();
 
