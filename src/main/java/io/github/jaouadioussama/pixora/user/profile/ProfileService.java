@@ -16,7 +16,7 @@ class ProfileService {
   }
 
   ProfileResponse getOrCreate(Jwt jwt) {
-    UUID id = UUID.fromString(jwt.getSubject());
+    UUID id = subject(jwt);
     return repository.findById(id).map(ProfileService::toResponse).orElseGet(() -> create(id, jwt));
   }
 
@@ -27,7 +27,24 @@ class ProfileService {
       return new ProfileResponse(id, username, email);
     }
     // Another request created it between our read and our insert: answer with what it stored.
-    return repository.findById(id).map(ProfileService::toResponse).orElseThrow();
+    // If nothing is stored, the insert hit a unique value of a different profile (its username).
+    return repository
+        .findById(id)
+        .map(ProfileService::toResponse)
+        .orElseThrow(
+            () ->
+                new IllegalStateException(
+                    "Profile "
+                        + id
+                        + " was not created: another profile already holds a unique value of it"));
+  }
+
+  private static UUID subject(Jwt jwt) {
+    try {
+      return UUID.fromString(requiredClaim(jwt, "sub"));
+    } catch (IllegalArgumentException e) {
+      throw new InvalidBearerTokenException("The access token's sub claim is not a UUID", e);
+    }
   }
 
   private static String requiredClaim(Jwt jwt, String name) {

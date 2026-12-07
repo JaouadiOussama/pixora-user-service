@@ -67,6 +67,33 @@ class ProfileServiceTest {
         .isInstanceOf(InvalidBearerTokenException.class);
   }
 
+  @Test
+  void shouldRejectATokenWithoutSubject() {
+    Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").claim("scope", "x").build();
+
+    assertThatThrownBy(() -> service.getOrCreate(jwt))
+        .isInstanceOf(InvalidBearerTokenException.class);
+  }
+
+  @Test
+  void shouldRejectATokenWhoseSubjectIsNotAUuid() {
+    Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("not-a-uuid").build();
+
+    assertThatThrownBy(() -> service.getOrCreate(jwt))
+        .isInstanceOf(InvalidBearerTokenException.class);
+  }
+
+  @Test
+  void shouldFailClearlyWhenAnotherProfileHoldsAUniqueValue() {
+    when(repository.findById(ID)).thenReturn(Optional.empty(), Optional.empty());
+    when(repository.insertIfAbsent(ID, "sara.k", "sara.k@example.com")).thenReturn(0);
+
+    assertThatThrownBy(() -> service.getOrCreate(token("sara.k", "sara.k@example.com")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(ID.toString())
+        .hasMessageNotContaining("sara");
+  }
+
   private static Jwt token(String username, String email) {
     return Jwt.withTokenValue("t")
         .header("alg", "none")
