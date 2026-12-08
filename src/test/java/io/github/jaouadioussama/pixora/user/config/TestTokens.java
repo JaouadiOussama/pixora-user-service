@@ -11,6 +11,7 @@ import com.nimbusds.jwt.SignedJWT;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -46,13 +47,17 @@ public final class TestTokens {
     return token(ISSUER, AUDIENCE, Instant.now().plus(Duration.ofMinutes(5)));
   }
 
-  /** A valid token carrying the claims Keycloak puts in an access token. */
+  /**
+   * A valid token carrying the claims Keycloak puts in an access token. Each call returns a new
+   * token (its own {@code jti}), even for the same user.
+   */
   public String valid(String subject, String username, String email) {
     return sign(
         base(ISSUER, AUDIENCE, Instant.now().plus(Duration.ofMinutes(5)))
             .subject(subject)
             .claim("preferred_username", username)
             .claim("email", email)
+            .jwtID(UUID.randomUUID().toString())
             .build());
   }
 
