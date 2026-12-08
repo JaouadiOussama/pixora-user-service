@@ -54,6 +54,18 @@ class ProfileContractIT extends AbstractIntegrationTest {
     contract.assertConforms("GET", GET_ME, response);
   }
 
+  @Test
+  void shouldMatchTheContractWhenTheCallerIsNotAuthenticated() throws Exception {
+    MockHttpServletResponse response =
+        mockMvc
+            .perform(get("/v1/users/me"))
+            .andExpect(status().isUnauthorized())
+            .andReturn()
+            .getResponse();
+
+    contract.assertConforms("GET", GET_ME, response);
+  }
+
   private MockHttpServletResponse me(String token) throws Exception {
     return mockMvc
         .perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
