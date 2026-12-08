@@ -11,7 +11,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ImportTestcontainers
-abstract class AbstractIntegrationTest {
+public abstract class AbstractIntegrationTest {
 
   @ServiceConnection
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-alpine");

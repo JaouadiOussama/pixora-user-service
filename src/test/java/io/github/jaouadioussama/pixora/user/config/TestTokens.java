@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /** Signs test access tokens with a throwaway RSA key and decodes them like the service does. */
-final class TestTokens {
+public final class TestTokens {
 
   static final String ISSUER = "http://keycloak.test/realms/pixora";
   static final String AUDIENCE = "pixora-api";
@@ -46,14 +46,30 @@ final class TestTokens {
     return token(ISSUER, AUDIENCE, Instant.now().plus(Duration.ofMinutes(5)));
   }
 
+  /** A valid token carrying the claims Keycloak puts in an access token. */
+  public String valid(String subject, String username, String email) {
+    return sign(
+        base(ISSUER, AUDIENCE, Instant.now().plus(Duration.ofMinutes(5)))
+            .subject(subject)
+            .claim("preferred_username", username)
+            .claim("email", email)
+            .build());
+  }
+
   String token(String issuer, String audience, @Nullable Instant expiresAt) {
-    JWTClaimsSet claims =
-        new JWTClaimsSet.Builder()
-            .issuer(issuer)
-            .audience(audience)
-            .subject("4d6f6e61-0000-7000-8000-000000000001")
-            .expirationTime(expiresAt == null ? null : Date.from(expiresAt))
-            .build();
+    return sign(base(issuer, audience, expiresAt).build());
+  }
+
+  private static JWTClaimsSet.Builder base(
+      String issuer, String audience, @Nullable Instant expiresAt) {
+    return new JWTClaimsSet.Builder()
+        .issuer(issuer)
+        .audience(audience)
+        .subject("4d6f6e61-0000-7000-8000-000000000001")
+        .expirationTime(expiresAt == null ? null : Date.from(expiresAt));
+  }
+
+  private String sign(JWTClaimsSet claims) {
     try {
       SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
       jwt.sign(new RSASSASigner(key));
