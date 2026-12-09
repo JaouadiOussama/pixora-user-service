@@ -51,6 +51,20 @@ class ProfileControllerIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void shouldReturnTheSameProfileForANewTokenOfTheSameUser() {
+    UUID sub = UUID.randomUUID();
+    String firstToken = TOKENS.valid(sub.toString(), "noor." + sub, "noor@example.com");
+    String newToken = TOKENS.valid(sub.toString(), "noor." + sub, "noor@example.com");
+
+    ProfileResponse first = me(firstToken);
+    ProfileResponse second = me(newToken);
+
+    assertThat(newToken).isNotEqualTo(firstToken);
+    assertThat(second).isEqualTo(first);
+    assertThat(profilesWithId(sub)).isEqualTo(1);
+  }
+
+  @Test
   void shouldCreateExactlyOneProfileWhenTwoFirstCallsRunInParallel() {
     UUID sub = UUID.randomUUID();
     String token = TOKENS.valid(sub.toString(), "lena." + sub, "lena@example.com");
