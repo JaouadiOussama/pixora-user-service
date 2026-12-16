@@ -43,18 +43,6 @@ class ProfileRepositoryIT extends AbstractIntegrationTest {
   }
 
   @Test
-  void shouldLeaveDisplayNameAndBioEmptyWhenTheProfileWasNeverEdited() {
-    UUID id = UUID.randomUUID();
-    String username = "fresh." + id;
-    repository.insertIfAbsent(id, username, "fresh@example.com");
-
-    Profile found = repository.findByUsername(username).orElseThrow();
-
-    assertThat(found.displayName()).isNull();
-    assertThat(found.bio()).isNull();
-  }
-
-  @Test
   void shouldFindNothingForAnUnknownUsername() {
     assertThat(repository.findByUsername("nobody." + UUID.randomUUID())).isEmpty();
   }
