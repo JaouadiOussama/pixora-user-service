@@ -12,6 +12,9 @@ interface ProfileRepository extends Repository<Profile, UUID> {
 
   Optional<Profile> findById(UUID id);
 
+  /** The username is stored in lower case and unique, so this uses its unique index. */
+  Optional<Profile> findByUsername(String username);
+
   /**
    * Inserts the profile unless one with this id exists, so parallel first requests create one row.
    * The conflict has no target on purpose: a parallel insert of the same user can also collide on

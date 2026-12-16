@@ -7,9 +7,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
@@ -92,6 +96,64 @@ class ProfileServiceTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining(ID.toString())
         .hasMessageNotContaining("sara");
+  }
+
+  @Test
+  void shouldLowerCaseTheUsernameBeforeTheLookup() {
+    Profile stored = profile("sara.k", "Sara K.", "At dusk.");
+    when(repository.findByUsername("sara.k")).thenReturn(Optional.of(stored));
+
+    UserProfileResponse response = service.getByUsername("Sara.K");
+
+    assertThat(response).isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk."));
+  }
+
+  @Test
+  void shouldLowerCaseWithTheRootLocale() {
+    Locale previous = Locale.getDefault();
+    Locale.setDefault(Locale.forLanguageTag("tr"));
+    try {
+      Profile stored = profile("it.is", null, null);
+      when(repository.findByUsername("it.is")).thenReturn(Optional.of(stored));
+
+      assertThat(service.getByUsername("IT.IS").username()).isEqualTo("it.is");
+    } finally {
+      Locale.setDefault(previous);
+    }
+  }
+
+  @Test
+  void shouldLeaveDisplayNameAndBioOutWhenTheyAreNotSet() {
+    Profile stored = profile("tom_87", null, null);
+    when(repository.findByUsername("tom_87")).thenReturn(Optional.of(stored));
+
+    UserProfileResponse response = service.getByUsername("tom_87");
+
+    assertThat(response.displayName()).isNull();
+    assertThat(response.bio()).isNull();
+  }
+
+  @Test
+  void shouldThrowProfileNotFoundWhenNoAccountHasTheUsername() {
+    when(repository.findByUsername("nobody")).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> service.getByUsername("Nobody"))
+        .isInstanceOfSatisfying(
+            ProblemException.class,
+            e -> {
+              assertThat(e.status()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(e.code()).isEqualTo("PROFILE_NOT_FOUND");
+            });
+  }
+
+  private static Profile profile(
+      String username, @Nullable String displayName, @Nullable String bio) {
+    Profile profile = mock(Profile.class);
+    when(profile.id()).thenReturn(ID);
+    when(profile.username()).thenReturn(username);
+    when(profile.displayName()).thenReturn(displayName);
+    when(profile.bio()).thenReturn(bio);
+    return profile;
   }
 
   private static Jwt token(String username, String email) {

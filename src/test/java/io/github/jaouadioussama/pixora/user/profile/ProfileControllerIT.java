@@ -2,6 +2,7 @@ package io.github.jaouadioussama.pixora.user.profile;
 
 import static io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig.TOKENS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
 import io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig;
@@ -25,6 +26,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -88,6 +90,45 @@ class ProfileControllerIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void shouldReturnAnotherUsersProfileWithoutTheEmail() {
+    UUID sara = UUID.randomUUID();
+    String username = "sara." + sara;
+    me(TOKENS.valid(sara.toString(), username, "sara@example.com"));
+    jdbc.update(
+        "UPDATE profile SET display_name = ?, bio = ? WHERE id = ?", "Sara K.", "At dusk.", sara);
+    UUID reader = UUID.randomUUID();
+
+    String json =
+        profile(TOKENS.valid(reader.toString(), "reader." + reader, "r@example.com"), username);
+
+    assertThat(json)
+        .contains("\"id\":\"" + sara + "\"")
+        .contains("\"username\":\"" + username + "\"")
+        .contains("\"displayName\":\"Sara K.\"")
+        .contains("\"bio\":\"At dusk.\"")
+        .doesNotContain("email");
+  }
+
+  @Test
+  void shouldReturnTheProfileWhateverTheCapitalsOfTheUsername() {
+    UUID sub = UUID.randomUUID();
+    String username = "sara.k." + sub;
+    me(TOKENS.valid(sub.toString(), username, "sara@example.com"));
+
+    String json = profile(reader(), username.replace("sara.k", "Sara.K"));
+
+    assertThat(json).contains("\"username\":\"" + username + "\"");
+  }
+
+  @Test
+  void shouldAnswer404ForAUsernameThatBreaksTheSignUpPattern() {
+    assertThatThrownBy(() -> profile(reader(), "not-a-username!"))
+        .isInstanceOfSatisfying(
+            HttpClientErrorException.NotFound.class,
+            e -> assertThat(e.getResponseBodyAsString()).contains("PROFILE_NOT_FOUND"));
+  }
+
+  @Test
   void shouldHandleTheRequestOnAVirtualThread() {
     UUID sub = UUID.randomUUID();
     REQUEST_THREAD_IS_VIRTUAL.clear();
@@ -107,9 +148,24 @@ class ProfileControllerIT extends AbstractIntegrationTest {
             .body(ProfileResponse.class));
   }
 
+  private String profile(String token, String username) {
+    return Objects.requireNonNull(
+        RestClient.create("http://localhost:" + port)
+            .get()
+            .uri("/v1/users/" + username)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .retrieve()
+            .body(String.class));
+  }
+
   private int profilesWithId(UUID id) {
     return Objects.requireNonNull(
         jdbc.queryForObject("SELECT count(*) FROM profile WHERE id = ?", Integer.class, id));
+  }
+
+  private static String reader() {
+    UUID sub = UUID.randomUUID();
+    return TOKENS.valid(sub.toString(), "reader." + sub, "reader@example.com");
   }
 
   private static void awaitQuietly(CountDownLatch latch) {

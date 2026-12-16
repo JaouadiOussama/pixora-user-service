@@ -31,7 +31,7 @@
     <spotless.version>3.12.0</spotless.version>
 
     <!-- Hub commit (full SHA, on the hub's main) whose contracts the tests validate against: ADR-0027. -->
-    <pixora.contracts.ref>f8003ea63ee3e1eed6363b26164c80430e12ef55</pixora.contracts.ref>
+    <pixora.contracts.ref>15767a0057d58d4b97e747efcce78f66bf68ecc0</pixora.contracts.ref>
 
     <sonar.organization>jaouadioussama</sonar.organization>
     <sonar.projectKey>JaouadiOussama_pixora-user-service</sonar.projectKey>

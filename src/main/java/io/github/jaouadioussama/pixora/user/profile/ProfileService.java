@@ -1,6 +1,9 @@
 package io.github.jaouadioussama.pixora.user.profile;
 
+import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import java.util.Locale;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,17 @@ class ProfileService {
   ProfileResponse getOrCreate(Jwt jwt) {
     UUID id = subject(jwt);
     return repository.findById(id).map(ProfileService::toResponse).orElseGet(() -> create(id, jwt));
+  }
+
+  /** Finds any user's public profile; the username is matched ignoring capitals. */
+  UserProfileResponse getByUsername(String username) {
+    return repository
+        .findByUsername(username.toLowerCase(Locale.ROOT))
+        .map(ProfileService::toUserProfile)
+        .orElseThrow(
+            () ->
+                new ProblemException(
+                    HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "No profile has this username."));
   }
 
   private ProfileResponse create(UUID id, Jwt jwt) {
@@ -53,6 +67,11 @@ class ProfileService {
       throw new InvalidBearerTokenException("The access token has no " + name + " claim");
     }
     return value;
+  }
+
+  private static UserProfileResponse toUserProfile(Profile profile) {
+    return new UserProfileResponse(
+        profile.id(), profile.username(), profile.displayName(), profile.bio());
   }
 
   private static ProfileResponse toResponse(Profile profile) {

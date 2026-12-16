@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** A user's profile. Its id is the Keycloak subject (ADR-0026). */
 @Entity
@@ -17,6 +18,11 @@ class Profile {
 
   @Column(nullable = false)
   private String email;
+
+  @Column(name = "display_name")
+  private @Nullable String displayName;
+
+  private @Nullable String bio;
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -34,5 +40,13 @@ class Profile {
 
   String email() {
     return email;
+  }
+
+  @Nullable String displayName() {
+    return displayName;
+  }
+
+  @Nullable String bio() {
+    return bio;
   }
 }
