@@ -6,10 +6,12 @@ import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class ProfileRepositoryIT extends AbstractIntegrationTest {
 
   @Autowired private ProfileRepository repository;
+  @Autowired private JdbcTemplate jdbc;
 
   @Test
   void shouldInsertOnlyOnceWhenTheIdIsAlreadyThere() {
@@ -23,5 +25,25 @@ class ProfileRepositoryIT extends AbstractIntegrationTest {
     assertThat(second).isZero();
     assertThat(stored.username()).isEqualTo("sara.k");
     assertThat(stored.email()).isEqualTo("sara.k@example.com");
+  }
+
+  @Test
+  void shouldFindTheProfileByUsernameWithItsDisplayNameAndBio() {
+    UUID id = UUID.randomUUID();
+    String username = "finder." + id;
+    repository.insertIfAbsent(id, username, "finder@example.com");
+    jdbc.update(
+        "UPDATE profile SET display_name = ?, bio = ? WHERE id = ?", "Sara K.", "At dusk.", id);
+
+    Profile found = repository.findByUsername(username).orElseThrow();
+
+    assertThat(found.id()).isEqualTo(id);
+    assertThat(found.displayName()).isEqualTo("Sara K.");
+    assertThat(found.bio()).isEqualTo("At dusk.");
+  }
+
+  @Test
+  void shouldFindNothingForAnUnknownUsername() {
+    assertThat(repository.findByUsername("nobody." + UUID.randomUUID())).isEmpty();
   }
 }

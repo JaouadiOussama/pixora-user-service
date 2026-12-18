@@ -42,6 +42,12 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
         .body(problem(HttpStatus.FORBIDDEN, "FORBIDDEN", FORBIDDEN_DETAIL));
   }
 
+  @ExceptionHandler(ProblemException.class)
+  ResponseEntity<ProblemDetail> handleProblem(ProblemException exception) {
+    return ResponseEntity.status(exception.status())
+        .body(problem(exception.status(), exception.code(), exception.detail()));
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
     LOG.error("Unexpected error on {}", request.getDescription(false), exception);

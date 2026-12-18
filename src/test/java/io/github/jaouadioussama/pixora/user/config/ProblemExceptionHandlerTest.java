@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -95,8 +96,26 @@ class ProblemExceptionHandlerTest {
         .andExpect(jsonPath("$.traceId").doesNotExist());
   }
 
+  @Test
+  void shouldReturnTheProblemOfAProblemException() throws Exception {
+    mockMvc
+        .perform(get("/v1/gone"))
+        .andExpect(status().isNotFound())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.status").value(404))
+        .andExpect(jsonPath("$.code").value("THING_NOT_FOUND"))
+        .andExpect(jsonPath("$.detail").value("No thing has this name."))
+        .andExpect(jsonPath("$.instance").value("/v1/gone"));
+  }
+
   @RestController
   static class FailingController {
+
+    @GetMapping("/v1/gone")
+    String gone() {
+      throw new ProblemException(
+          HttpStatus.NOT_FOUND, "THING_NOT_FOUND", "No thing has this name.");
+    }
 
     @GetMapping("/v1/unauthenticated")
     String unauthenticated() {
