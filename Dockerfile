@@ -20,6 +20,11 @@ FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f1
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade libc-bin libc6 libc-gconv-modules-extra locales \
     && rm -rf /var/lib/apt/lists/*
+# CVE-2026-150246 (shadow, in login.defs and passwd): the base digest ships 1:4.17.4-2ubuntu3, Ubuntu fixed it in
+# 1:4.17.4-2ubuntu3.2. Remove this line once the base digest above has shadow 1:4.17.4-2ubuntu3.2.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends --only-upgrade login.defs passwd \
+    && rm -rf /var/lib/apt/lists/*
 # CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053 (Go stdlib 1.27.3 in
 # /usr/bin/pebble, Canonical's service manager): the image never runs it, the entrypoint is java.
 # Remove this line once the base digest above ships a pebble built with Go 1.27.5 or later.
