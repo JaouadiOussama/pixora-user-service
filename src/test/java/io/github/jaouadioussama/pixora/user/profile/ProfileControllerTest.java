@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.config.WebSliceTestConfig;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -31,9 +33,8 @@ class ProfileControllerTest {
   @MockitoBean private ProfileService service;
 
   @Test
-  void shouldReturnIdUsernameAndEmailForAValidToken() throws Exception {
-    when(service.getOrCreate(any()))
-        .thenReturn(new ProfileResponse(ID, "sara.k", "sara.k@example.com"));
+  void shouldReturnTheWholeProfileOfTheSignedInUser() throws Exception {
+    when(service.getOrCreate(any())).thenReturn(me(0, "Sara K.", "At dusk."));
     String token = TOKENS.valid(ID.toString(), "sara.k", "sara.k@example.com");
 
     mockMvc
@@ -43,7 +44,31 @@ class ProfileControllerTest {
         .andExpect(jsonPath("$.id").value(ID.toString()))
         .andExpect(jsonPath("$.username").value("sara.k"))
         .andExpect(jsonPath("$.email").value("sara.k@example.com"))
-        .andExpect(jsonPath("$.length()").value(3));
+        .andExpect(jsonPath("$.displayName").value("Sara K."))
+        .andExpect(jsonPath("$.bio").value("At dusk."))
+        .andExpect(jsonPath("$.length()").value(5));
+  }
+
+  @Test
+  void shouldSendTheVersionAsAStrongETag() throws Exception {
+    when(service.getOrCreate(any())).thenReturn(me(3, null, null));
+
+    mockMvc
+        .perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.ETAG, "\"3\""));
+  }
+
+  @Test
+  void shouldOmitUnsetFieldsOfTheSignedInUser() throws Exception {
+    when(service.getOrCreate(any())).thenReturn(me(0, null, null));
+
+    mockMvc
+        .perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$.displayName").doesNotExist())
+        .andExpect(jsonPath("$.bio").doesNotExist());
   }
 
   @Test
@@ -107,6 +132,12 @@ class ProfileControllerTest {
         .andExpect(status().isUnauthorized())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+  }
+
+  private static VersionedProfile me(
+      long version, @Nullable String displayName, @Nullable String bio) {
+    return new VersionedProfile(
+        new ProfileResponse(ID, "sara.k", "sara.k@example.com", displayName, bio), version);
   }
 
   private static String token() {

@@ -28,6 +28,16 @@ class ProfileRepositoryIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void shouldStartANewProfileAtVersionZero() {
+    UUID id = UUID.randomUUID();
+
+    repository.insertIfAbsent(id, "new." + id, "new@example.com");
+
+    assertThat(jdbc.queryForObject("SELECT version FROM profile WHERE id = ?", Long.class, id))
+        .isZero();
+  }
+
+  @Test
   void shouldFindTheProfileByUsernameWithItsDisplayNameAndBio() {
     UUID id = UUID.randomUUID();
     String username = "finder." + id;

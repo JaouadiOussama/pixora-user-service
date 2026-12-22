@@ -3,6 +3,7 @@ package io.github.jaouadioussama.pixora.user.profile;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -23,6 +24,8 @@ class Profile {
   private @Nullable String displayName;
 
   private @Nullable String bio;
+
+  @Version private long version;
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -48,5 +51,9 @@ class Profile {
 
   @Nullable String bio() {
     return bio;
+  }
+
+  long version() {
+    return version;
   }
 }

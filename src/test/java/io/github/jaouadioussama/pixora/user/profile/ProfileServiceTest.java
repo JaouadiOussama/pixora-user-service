@@ -29,9 +29,9 @@ class ProfileServiceTest {
     when(repository.findById(ID)).thenReturn(Optional.empty());
     when(repository.insertIfAbsent(ID, "sara.k", "sara.k@example.com")).thenReturn(1);
 
-    ProfileResponse response = service.getOrCreate(token("sara.k", "sara.k@example.com"));
+    VersionedProfile profile = service.getOrCreate(token("sara.k", "sara.k@example.com"));
 
-    assertThat(response).isEqualTo(new ProfileResponse(ID, "sara.k", "sara.k@example.com"));
+    assertThat(profile).isEqualTo(versioned(0, "sara.k", "sara.k@example.com", null, null));
   }
 
   @Test
@@ -42,9 +42,10 @@ class ProfileServiceTest {
     when(stored.email()).thenReturn("sara.k@example.com");
     when(repository.findById(ID)).thenReturn(Optional.of(stored));
 
-    ProfileResponse response = service.getOrCreate(token("changed.name", "changed@example.com"));
+    VersionedProfile profile = service.getOrCreate(token("changed.name", "changed@example.com"));
 
-    assertThat(response).isEqualTo(new ProfileResponse(ID, "sara.k", "sara.k@example.com"));
+    assertThat(profile.response())
+        .isEqualTo(new ProfileResponse(ID, "sara.k", "sara.k@example.com", null, null));
     verify(repository, never()).insertIfAbsent(ID, "changed.name", "changed@example.com");
   }
 
@@ -57,9 +58,22 @@ class ProfileServiceTest {
     when(repository.findById(ID)).thenReturn(Optional.empty(), Optional.of(created));
     when(repository.insertIfAbsent(ID, "sara.k", "sara.k@example.com")).thenReturn(0);
 
-    ProfileResponse response = service.getOrCreate(token("sara.k", "sara.k@example.com"));
+    VersionedProfile profile = service.getOrCreate(token("sara.k", "sara.k@example.com"));
 
-    assertThat(response.username()).isEqualTo("sara.k");
+    assertThat(profile.response().username()).isEqualTo("sara.k");
+  }
+
+  @Test
+  void shouldReturnTheDisplayNameBioAndVersionOfAStoredProfile() {
+    Profile stored = profile("sara.k", "Sara K.", "At dusk.");
+    when(stored.email()).thenReturn("sara.k@example.com");
+    when(stored.version()).thenReturn(3L);
+    when(repository.findById(ID)).thenReturn(Optional.of(stored));
+
+    VersionedProfile profile = service.getOrCreate(token("sara.k", "sara.k@example.com"));
+
+    assertThat(profile)
+        .isEqualTo(versioned(3, "sara.k", "sara.k@example.com", "Sara K.", "At dusk."));
   }
 
   @Test
@@ -144,6 +158,16 @@ class ProfileServiceTest {
               assertThat(e.status()).isEqualTo(HttpStatus.NOT_FOUND);
               assertThat(e.code()).isEqualTo("PROFILE_NOT_FOUND");
             });
+  }
+
+  private static VersionedProfile versioned(
+      long version,
+      String username,
+      String email,
+      @Nullable String displayName,
+      @Nullable String bio) {
+    return new VersionedProfile(
+        new ProfileResponse(ID, username, email, displayName, bio), version);
   }
 
   private static Profile profile(

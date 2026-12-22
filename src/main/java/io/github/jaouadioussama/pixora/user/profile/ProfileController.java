@@ -1,5 +1,6 @@
 package io.github.jaouadioussama.pixora.user.profile;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,8 +19,9 @@ class ProfileController {
   }
 
   @GetMapping("/me")
-  ProfileResponse me(@AuthenticationPrincipal Jwt jwt) {
-    return service.getOrCreate(jwt);
+  ResponseEntity<ProfileResponse> me(@AuthenticationPrincipal Jwt jwt) {
+    VersionedProfile profile = service.getOrCreate(jwt);
+    return ResponseEntity.ok().eTag("\"" + profile.version() + "\"").body(profile.response());
   }
 
   @GetMapping("/{username}")
