@@ -33,7 +33,7 @@ class ProfileControllerTest {
   @MockitoBean private ProfileService service;
 
   @Test
-  void shouldReturnIdUsernameAndEmailForAValidToken() throws Exception {
+  void shouldReturnTheWholeProfileOfTheSignedInUser() throws Exception {
     when(service.getOrCreate(any())).thenReturn(me(0, "Sara K.", "At dusk."));
     String token = TOKENS.valid(ID.toString(), "sara.k", "sara.k@example.com");
 
