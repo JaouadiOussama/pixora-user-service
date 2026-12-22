@@ -2,6 +2,9 @@ package io.github.jaouadioussama.pixora.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotNull;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -15,6 +18,8 @@ class UserServiceApplicationIT extends AbstractIntegrationTest {
   @LocalServerPort private int port;
 
   @Autowired private Environment environment;
+
+  @Autowired private Validator validator;
 
   @Test
   void shouldStartAgainstPostgresWhenFlywayHasNoMigrations() {
@@ -44,4 +49,12 @@ class UserServiceApplicationIT extends AbstractIntegrationTest {
     assertThat(v1.getHeaders().containsHeader("Set-Cookie")).isFalse();
     assertThat(v1.getBody()).contains("\"code\":\"UNAUTHENTICATED\"");
   }
+
+  // A Validator bean alone proves nothing: Spring MVC registers one even without a provider.
+  @Test
+  void shouldReportAViolationWhenAConstraintIsBroken() {
+    assertThat(validator.validate(new Constrained(null))).hasSize(1);
+  }
+
+  private record Constrained(@NotNull @Nullable String value) {}
 }
