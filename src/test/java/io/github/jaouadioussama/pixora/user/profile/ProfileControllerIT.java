@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -47,9 +48,22 @@ class ProfileControllerIT extends AbstractIntegrationTest {
     ProfileResponse first = me(token);
     ProfileResponse second = me(token);
 
-    assertThat(first).isEqualTo(new ProfileResponse(sub, "sara." + sub, "sara@example.com"));
+    assertThat(first)
+        .isEqualTo(new ProfileResponse(sub, "sara." + sub, "sara@example.com", null, null));
     assertThat(second).isEqualTo(first);
     assertThat(profilesWithId(sub)).isEqualTo(1);
+  }
+
+  @Test
+  void shouldKeepTheSameETagWhileTheProfileDoesNotChange() {
+    UUID sub = UUID.randomUUID();
+    String token = TOKENS.valid(sub.toString(), "max." + sub, "max@example.com");
+
+    String first = eTag(token);
+    String second = eTag(token);
+
+    assertThat(first).isEqualTo("\"0\"");
+    assertThat(second).isEqualTo(first);
   }
 
   @Test
@@ -146,6 +160,17 @@ class ProfileControllerIT extends AbstractIntegrationTest {
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
             .retrieve()
             .body(ProfileResponse.class));
+  }
+
+  private @Nullable String eTag(String token) {
+    return RestClient.create("http://localhost:" + port)
+        .get()
+        .uri("/v1/users/me")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .retrieve()
+        .toBodilessEntity()
+        .getHeaders()
+        .getETag();
   }
 
   private String profile(String token, String username) {

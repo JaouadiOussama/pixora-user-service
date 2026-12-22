@@ -62,6 +62,41 @@ class ProfileContractIT extends AbstractIntegrationTest {
   }
 
   @Test
+  void shouldMatchTheContractWhenTheSignedInUserNeverEditedTheProfile() throws Exception {
+    UUID sub = UUID.randomUUID();
+    String token = TOKENS.valid(sub.toString(), "tom." + sub, "tom@example.com");
+
+    MockHttpServletResponse response = me(token);
+
+    contract.assertConforms("GET", GET_ME, response);
+    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"0\"");
+    assertThat(response.getContentAsString())
+        .doesNotContain("displayName")
+        .doesNotContain("bio")
+        .doesNotContain("null");
+  }
+
+  @Test
+  void shouldMatchTheContractWhenTheSignedInUserHasADisplayNameAndABio() throws Exception {
+    UUID sub = UUID.randomUUID();
+    String token = TOKENS.valid(sub.toString(), "sara." + sub, "sara@example.com");
+    me(token);
+    jdbc.update(
+        "UPDATE profile SET display_name = ?, bio = ?, version = 1 WHERE id = ?",
+        "Sara K.",
+        "At dusk.",
+        sub);
+
+    MockHttpServletResponse response = me(token);
+
+    contract.assertConforms("GET", GET_ME, response);
+    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"1\"");
+    assertThat(response.getContentAsString())
+        .contains("\"displayName\":\"Sara K.\"")
+        .contains("\"bio\":\"At dusk.\"");
+  }
+
+  @Test
   void shouldMatchTheContractWhenTheCallerIsNotAuthenticated() throws Exception {
     MockHttpServletResponse response =
         mockMvc

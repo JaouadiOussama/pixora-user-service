@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -22,6 +23,7 @@ class ContractValidatorTest {
         json(
             200,
             "{\"id\":\"" + ID + "\",\"username\":\"sara.k\",\"email\":\"sara.k@example.com\"}");
+    response.addHeader(HttpHeaders.ETAG, "\"0\"");
 
     assertThatCode(() -> contract.assertConforms("GET", GET_ME, response))
         .doesNotThrowAnyException();

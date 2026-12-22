@@ -18,9 +18,12 @@ class ProfileService {
     this.repository = repository;
   }
 
-  ProfileResponse getOrCreate(Jwt jwt) {
+  VersionedProfile getOrCreate(Jwt jwt) {
     UUID id = subject(jwt);
-    return repository.findById(id).map(ProfileService::toResponse).orElseGet(() -> create(id, jwt));
+    return repository
+        .findById(id)
+        .map(ProfileService::toVersioned)
+        .orElseGet(() -> create(id, jwt));
   }
 
   /** Finds any user's public profile; the username is matched ignoring capitals. */
@@ -34,17 +37,17 @@ class ProfileService {
                     HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "No profile has this username."));
   }
 
-  private ProfileResponse create(UUID id, Jwt jwt) {
+  private VersionedProfile create(UUID id, Jwt jwt) {
     String username = requiredClaim(jwt, "preferred_username");
     String email = requiredClaim(jwt, "email");
     if (repository.insertIfAbsent(id, username, email) == 1) {
-      return new ProfileResponse(id, username, email);
+      return new VersionedProfile(new ProfileResponse(id, username, email, null, null), 0);
     }
     // Another request created it between our read and our insert: answer with what it stored.
     // If nothing is stored, the insert hit a unique value of a different profile (its username).
     return repository
         .findById(id)
-        .map(ProfileService::toResponse)
+        .map(ProfileService::toVersioned)
         .orElseThrow(
             () ->
                 new IllegalStateException(
@@ -74,7 +77,14 @@ class ProfileService {
         profile.id(), profile.username(), profile.displayName(), profile.bio());
   }
 
-  private static ProfileResponse toResponse(Profile profile) {
-    return new ProfileResponse(profile.id(), profile.username(), profile.email());
+  private static VersionedProfile toVersioned(Profile profile) {
+    return new VersionedProfile(
+        new ProfileResponse(
+            profile.id(),
+            profile.username(),
+            profile.email(),
+            profile.displayName(),
+            profile.bio()),
+        profile.version());
   }
 }
