@@ -21,6 +21,9 @@ RUN ./mvnw --batch-mode --no-transfer-progress --offline package -DskipTests \
 
 # Run stage: no configuration baked in, everything comes from environment variables (deployment.md).
 FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
+# image.yml passes today's date, so the first build of each day reruns the package upgrades below instead of
+# reusing them from the build cache (ci.md, "Package upgrades and the build cache").
+ARG PKG_REFRESH
 # CVE-2026-136270 (glibc): the base digest ships 2.43-2ubuntu2.7, Ubuntu fixed it in 2.43-2ubuntu2.8.
 # Remove this line once the base digest above has glibc 2.43-2ubuntu2.8.
 RUN apt-get update \
