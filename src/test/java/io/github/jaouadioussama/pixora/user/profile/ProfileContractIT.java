@@ -3,6 +3,7 @@ package io.github.jaouadioussama.pixora.user.profile;
 import static io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig.TOKENS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
@@ -11,6 +12,8 @@ import io.github.jaouadioussama.pixora.user.contract.ContractValidator;
 import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -20,14 +23,14 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * The responses of {@code GET /v1/users/me} and {@code GET /v1/users/{username}}, served as {@code
- * GET /api/v1/me} and {@code GET /api/v1/users/{username}} at the gateway.
+ * The responses of {@code GET} and {@code PATCH /v1/users/me} and {@code GET /v1/users/{username}},
+ * served under {@code /api/v1/me} and {@code /api/v1/users} at the gateway.
  */
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfig.class)
 class ProfileContractIT extends AbstractIntegrationTest {
 
-  private static final String GET_ME = "/api/v1/me";
+  private static final String ME = "/api/v1/me";
   private static final String GET_PROFILE = "/api/v1/users/{username}";
 
   private final ContractValidator contract = ContractValidator.forUserService();
@@ -43,7 +46,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response =
         me(TOKENS.valid(sub.toString(), username, "sara@example.com"));
 
-    contract.assertConforms("GET", GET_ME, response);
+    contract.assertConforms("GET", ME, response);
     assertThat(response.getContentAsString())
         .contains("\"id\":\"" + sub + "\"")
         .contains("\"username\":\"" + username + "\"")
@@ -58,7 +61,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response =
         me(TOKENS.valid(sub.toString(), "lena." + sub, "lena@example.com"));
 
-    contract.assertConforms("GET", GET_ME, response);
+    contract.assertConforms("GET", ME, response);
   }
 
   @Test
@@ -68,7 +71,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
 
     MockHttpServletResponse response = me(token);
 
-    contract.assertConforms("GET", GET_ME, response);
+    contract.assertConforms("GET", ME, response);
     assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"0\"");
     assertThat(response.getContentAsString())
         .doesNotContain("displayName")
@@ -89,7 +92,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
 
     MockHttpServletResponse response = me(token);
 
-    contract.assertConforms("GET", GET_ME, response);
+    contract.assertConforms("GET", ME, response);
     assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"1\"");
     assertThat(response.getContentAsString())
         .contains("\"displayName\":\"Sara K.\"")
@@ -105,7 +108,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .andReturn()
             .getResponse();
 
-    contract.assertConforms("GET", GET_ME, response);
+    contract.assertConforms("GET", ME, response);
   }
 
   @Test
@@ -165,6 +168,39 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .getResponse();
 
     contract.assertConforms("GET", GET_PROFILE, response);
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          200 | "0" | application/merge-patch+json | {"displayName":"Sara K."}
+          400 | "0" | application/merge-patch+json | {"displayName":1,"email":"x"}
+          400 | "0" | application/merge-patch+json | []
+          412 | "9" | application/merge-patch+json | {}
+          415 | "0" | application/json             | {}
+          428 | *   | application/merge-patch+json | {}
+          """)
+  void shouldMatchTheContractWhenTheProfileIsPatched(
+      int expected, String ifMatch, String contentType, String body) throws Exception {
+    UUID sub = UUID.randomUUID();
+    String token = TOKENS.valid(sub.toString(), "sara." + sub, "sara@example.com");
+    me(token);
+
+    MockHttpServletResponse response =
+        mockMvc
+            .perform(
+                patch("/v1/users/me")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .header(HttpHeaders.IF_MATCH, ifMatch)
+                    .contentType(contentType)
+                    .content(body))
+            .andExpect(status().is(expected))
+            .andReturn()
+            .getResponse();
+
+    contract.assertConforms("PATCH", ME, response);
   }
 
   private MockHttpServletResponse profile(String username) throws Exception {
