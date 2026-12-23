@@ -68,7 +68,7 @@ class PhotoStorageIT extends AbstractIntegrationTest {
   }
 
   /** What the browser does with the URL: it sets the type, and the length follows the file. */
-  private static int put(URI url, String contentType, byte[] file)
+  static int put(URI url, String contentType, byte[] file)
       throws IOException, InterruptedException {
     try (HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
       HttpRequest request =

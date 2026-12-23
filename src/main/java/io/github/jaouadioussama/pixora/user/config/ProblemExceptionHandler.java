@@ -55,6 +55,13 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
         .body(problem(exception.status(), exception.code(), exception.detail()));
   }
 
+  @ExceptionHandler(RateLimitedException.class)
+  ResponseEntity<ProblemDetail> handleRateLimited(RateLimitedException exception) {
+    return ResponseEntity.status(exception.status())
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
+        .body(problem(exception.status(), exception.code(), exception.detail()));
+  }
+
   @ExceptionHandler(ValidationFailedException.class)
   ResponseEntity<ProblemDetail> handleInvalidFields(ValidationFailedException exception) {
     ProblemDetail problem =

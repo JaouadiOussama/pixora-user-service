@@ -13,11 +13,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The profiles: creates the caller's on the first request, reads them and changes the caller's. */
 @Service
-class ProfileService {
+public class ProfileService {
 
   private final ProfileRepository repository;
 
@@ -34,6 +35,22 @@ class ProfileService {
         .findById(id)
         .map(ProfileService::toVersioned)
         .orElseGet(() -> create(id, jwt));
+  }
+
+  /**
+   * Creates the caller's profile if there is none yet, then locks its row until the caller's
+   * transaction ends: one user's requests that start here run one after another.
+   *
+   * @return the caller's user id
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public UUID lockOwnProfile(Jwt jwt) {
+    UUID id = subject(jwt);
+    if (repository.findLockedById(id).isEmpty()) {
+      create(id, jwt); // throws if it can't, so the row is there to lock
+      var _ = repository.findLockedById(id);
+    }
+    return id;
   }
 
   /** Applies the patch to the caller's own profile, if {@code ifMatch} is its current tag. */
