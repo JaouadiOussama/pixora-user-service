@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
@@ -193,12 +195,8 @@ class ProfileServiceTest {
   void shouldAnswer412BeforeCheckingTheFields() {
     Profile stored = profile("sara.k", null, null);
     when(repository.findById(ID)).thenReturn(Optional.of(stored));
-    ProfilePatch invalid = patch("x".repeat(51), null, true, false);
 
-    assertThatThrownBy(() -> service.update(token("sara.k", "s@example.com"), "\"1\"", invalid))
-        .isInstanceOfSatisfying(
-            ProblemException.class,
-            e -> assertThat(e.status()).isEqualTo(HttpStatus.PRECONDITION_FAILED));
+    assertStale("\"1\"", patch("x".repeat(51), null, true, false));
     verify(repository, never()).flush();
   }
 
@@ -206,13 +204,16 @@ class ProfileServiceTest {
   void shouldAnswer412WhenTheUserHasNoProfile() {
     when(repository.findById(ID)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(
-            () ->
-                service.update(
-                    token("sara.k", "s@example.com"), "\"0\"", patch(null, null, false, false)))
-        .isInstanceOfSatisfying(
-            ProblemException.class,
-            e -> assertThat(e.status()).isEqualTo(HttpStatus.PRECONDITION_FAILED));
+    assertStale("\"0\"", patch(null, null, false, false));
+  }
+
+  @Test
+  void shouldAnswer412WhenAnotherSaveWinsTheRace() {
+    Profile stored = profile("sara.k", null, null);
+    when(repository.findById(ID)).thenReturn(Optional.of(stored));
+    doThrow(new OptimisticLockingFailureException("stale")).when(repository).flush();
+
+    assertStale("\"0\"", patch("Sara", null, true, false));
   }
 
   @Test
@@ -239,6 +240,13 @@ class ProfileServiceTest {
                         tuple("bio", "INVALID_CHARACTERS")));
     verify(stored, never()).changeDisplayName(any());
     verify(repository, never()).flush();
+  }
+
+  private void assertStale(String ifMatch, ProfilePatch patch) {
+    assertThatThrownBy(() -> service.update(token("sara.k", "s@example.com"), ifMatch, patch))
+        .isInstanceOfSatisfying(
+            ProblemException.class,
+            e -> assertThat(e.status()).isEqualTo(HttpStatus.PRECONDITION_FAILED));
   }
 
   private static ProfilePatch patch(

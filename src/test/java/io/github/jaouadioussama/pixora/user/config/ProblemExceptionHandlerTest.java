@@ -14,7 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -128,16 +127,6 @@ class ProblemExceptionHandlerTest {
         .andExpect(jsonPath("$.errors[0].message").value("Too long."));
   }
 
-  @Test
-  void shouldReturn412WhenTheResourceChangedWhileSaving() throws Exception {
-    mockMvc
-        .perform(get("/v1/conflict"))
-        .andExpect(status().isPreconditionFailed())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.code").value("PRECONDITION_FAILED"))
-        .andExpect(content().string(not(containsString("Row was updated"))));
-  }
-
   @RestController
   static class FailingController {
 
@@ -145,11 +134,6 @@ class ProblemExceptionHandlerTest {
     String invalid() {
       throw new ValidationFailedException(
           List.of(new ValidationFailedException.FieldError("bio", "TOO_LONG", "Too long.")));
-    }
-
-    @GetMapping("/v1/conflict")
-    String conflict() {
-      throw new OptimisticLockingFailureException("Row was updated by another transaction");
     }
 
     @GetMapping("/v1/gone")

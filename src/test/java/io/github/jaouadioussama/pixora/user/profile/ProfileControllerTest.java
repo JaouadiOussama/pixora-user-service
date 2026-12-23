@@ -152,10 +152,11 @@ class ProfileControllerTest {
         .andExpect(jsonPath("$.displayName").value("Sara K."));
   }
 
-  @Test
-  void shouldReturn415WithAcceptPatchForAnotherContentType() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"application/json", "garbage"})
+  void shouldReturn415WithAcceptPatchForAnotherContentType(String type) throws Exception {
     mockMvc
-        .perform(patchMe("{}").contentType(MediaType.APPLICATION_JSON))
+        .perform(patchMe("{}", type))
         .andExpect(status().isUnsupportedMediaType())
         .andExpect(header().string("Accept-Patch", "application/merge-patch+json"))
         .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
@@ -170,6 +171,15 @@ class ProfileControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
         .andExpect(jsonPath("$.errors").doesNotExist());
+  }
+
+  @Test
+  void shouldReturn400WhenTheBodyIsOverTheLimit() throws Exception {
+    mockMvc
+        .perform(patchMe("{\"bio\":\"" + "x".repeat(40_000) + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    verifyNoInteractions(service);
   }
 
   // The invalid member shows that the precondition is reported before the fields.
@@ -198,9 +208,13 @@ class ProfileControllerTest {
   }
 
   private static MockHttpServletRequestBuilder patchMe(String body) {
+    return patchMe(body, "application/merge-patch+json");
+  }
+
+  private static MockHttpServletRequestBuilder patchMe(String body, String contentType) {
     return patch("/v1/users/me")
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
-        .contentType("application/merge-patch+json")
+        .header(HttpHeaders.CONTENT_TYPE, contentType)
         .content(body);
   }
 

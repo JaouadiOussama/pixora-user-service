@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
@@ -43,12 +44,7 @@ class ProfileService {
         repository
             .findById(subject(jwt))
             .filter(found -> toVersioned(found).eTag().equals(ifMatch))
-            .orElseThrow(
-                () ->
-                    new ProblemException(
-                        HttpStatus.PRECONDITION_FAILED,
-                        "PRECONDITION_FAILED",
-                        "The profile changed since you read it."));
+            .orElseThrow(ProfileService::stale);
     validate(patch);
     if (patch.setsDisplayName()) {
       profile.changeDisplayName(patch.displayName());
@@ -56,7 +52,12 @@ class ProfileService {
     if (patch.setsBio()) {
       profile.changeBio(patch.bio());
     }
-    repository.flush();
+    try {
+      repository.flush();
+    } catch (OptimisticLockingFailureException _) {
+      // Another save won the race since our read, so the caller's If-Match is stale too.
+      throw stale();
+    }
     return toVersioned(profile);
   }
 
@@ -69,6 +70,13 @@ class ProfileService {
             () ->
                 new ProblemException(
                     HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "No profile has this username."));
+  }
+
+  private static ProblemException stale() {
+    return new ProblemException(
+        HttpStatus.PRECONDITION_FAILED,
+        "PRECONDITION_FAILED",
+        "The profile changed since you read it.");
   }
 
   private void validate(ProfilePatch patch) {

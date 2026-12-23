@@ -4,16 +4,18 @@ import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -31,7 +33,6 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
       "Authentication is required to access this resource.";
   private static final String FORBIDDEN_DETAIL = "You are not allowed to access this resource.";
   private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
-  private static final String CONFLICT_DETAIL = "The resource changed since you read it.";
   private static final URI VALIDATION_FAILED_TYPE =
       URI.create(
           "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed");
@@ -64,17 +65,23 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
     return ResponseEntity.badRequest().body(problem);
   }
 
-  /** Two saves read the same version and the other one won: the caller's copy is stale. */
-  @ExceptionHandler(OptimisticLockingFailureException.class)
-  ResponseEntity<ProblemDetail> handleConcurrentUpdate() {
-    return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED)
-        .body(problem(HttpStatus.PRECONDITION_FAILED, "PRECONDITION_FAILED", CONFLICT_DETAIL));
-  }
-
   @ExceptionHandler(Exception.class)
   ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
     LOG.error("Unexpected error on {}", request.getDescription(false), exception);
     return ResponseEntity.internalServerError().body(internalError());
+  }
+
+  /** Every 415 of a PATCH names the patch format, even when the Content-Type can't be parsed. */
+  @Override
+  protected @Nullable ResponseEntity<Object> handleHttpMediaTypeNotSupported(
+      HttpMediaTypeNotSupportedException exception,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
+    if (request instanceof ServletWebRequest web && web.getHttpMethod() == HttpMethod.PATCH) {
+      headers.setAcceptPatch(exception.getSupportedMediaTypes());
+    }
+    return super.handleHttpMediaTypeNotSupported(exception, headers, status, request);
   }
 
   /**
