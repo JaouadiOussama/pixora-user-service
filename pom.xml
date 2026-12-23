@@ -27,9 +27,11 @@
     <error-prone.version>2.53.0</error-prone.version>
     <google-java-format.version>1.35.0</google-java-format.version>
     <jacoco.version>0.8.16</jacoco.version>
+    <metadata-extractor.version>2.22.0</metadata-extractor.version>
     <nullaway.version>0.14.4</nullaway.version>
     <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
     <spotless.version>3.12.0</spotless.version>
+    <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
 
     <!-- Hub commit (full SHA, on the hub's main) whose contracts the tests validate against: ADR-0027. -->
     <pixora.contracts.ref>0a1ca2c3785a24ba4a8205a2edb6045cd1549aa3</pixora.contracts.ref>
@@ -99,6 +101,24 @@
           <artifactId>netty-nio-client</artifactId>
         </exclusion>
       </exclusions>
+    </dependency>
+    <!-- Image reading for profile photos (ADR-0030). The TwelveMonkeys plugins are used through javax.imageio. -->
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-jpeg</artifactId>
+      <version>${twelvemonkeys.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-webp</artifactId>
+      <version>${twelvemonkeys.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.drewnoakes</groupId>
+      <artifactId>metadata-extractor</artifactId>
+      <version>${metadata-extractor.version}</version>
     </dependency>
 
     <dependency>
