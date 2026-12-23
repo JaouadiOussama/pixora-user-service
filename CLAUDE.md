@@ -18,13 +18,18 @@ The rules for all Pixora repositories live in the hub (https://github.com/Jaouad
 | Fast tests (unit, slices) | `./mvnw test`                                                            |
 | Everything CI runs        | `./mvnw verify` (needs Docker: Testcontainers starts the infrastructure) |
 | Build the image           | `docker build -t pixora-user-service:local .`                            |
-| Run locally               | `./mvnw spring-boot:run` against a PostgreSQL (see below)                |
+| Run locally               | `./mvnw spring-boot:run` with PostgreSQL and S3 storage (see below)      |
 
-The hub's Compose stack has no `user` database yet. Until it does, start any PostgreSQL with a `user` database and pass `DATABASE_URL`, `DATABASE_USER` and `DATABASE_PASSWORD` (the same variables the container reads). The service listens on `8080`.
+Running locally needs PostgreSQL, S3 storage and `S3_SECRET_KEY`, which has no default: the service does not start without it. The hub's Compose stack has both: fill `compose/.env` (hub `compose/README.md`), run `docker compose up -d postgres keycloak s3-init` there, then start the service with:
+
+- `DATABASE_URL=jdbc:postgresql://localhost:5432/pixora_user`, `DATABASE_USER=pixora_user`, and `DATABASE_PASSWORD` set to `PIXORA_USER_DB_PASSWORD` from `.env`;
+- `S3_SECRET_KEY` set to `S3_USER_SERVICE_SECRET_KEY` from `.env`.
+
+The other defaults match that stack. The service listens on `8080`.
 
 ## This repository
 
-- Root package `io.github.jaouadioussama.pixora.user`. Features: `profile/`, `follow/`; plus `outbox/` and `config/`. Only `config/` exists so far.
+- Root package `io.github.jaouadioussama.pixora.user`. Features: `profile/`, `photo/`, `follow/`; plus `outbox/` and `config/`.
 - Database `user`: Flyway migrations in `src/main/resources/db/migration` (`V<NNN>__<what>.sql`, the next free number).
 - Public API: `/api/v1/users/...` and `/api/v1/me/...` at the gateway, served here as `/v1/users/...`.
 - Produces: `UserProfileCreated`, `UserProfileUpdated`, `UserFollowed`, `UserUnfollowed`. Consumes: nothing.
