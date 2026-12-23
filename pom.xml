@@ -22,7 +22,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
     <archunit.version>1.5.1</archunit.version>
-    <aws-sdk.version>2.61.0</aws-sdk.version>
+    <aws-sdk.version>2.61.1</aws-sdk.version>
     <download-maven-plugin.version>2.2.0</download-maven-plugin.version>
     <error-prone.version>2.53.0</error-prone.version>
     <google-java-format.version>1.35.0</google-java-format.version>
