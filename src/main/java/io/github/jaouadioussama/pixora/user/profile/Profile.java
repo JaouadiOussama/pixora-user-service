@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
 
 /** A user's profile. Its id is the Keycloak subject (ADR-0026). */
@@ -29,6 +30,13 @@ class Profile {
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
+
+  /**
+   * Set by Hibernate only when a flush really changes the row, like the version. Not in the API.
+   */
+  @UpdateTimestamp
+  @Column(name = "updated_at")
+  private @Nullable Instant updatedAt;
 
   /** Required by JPA; rows are created by {@link ProfileRepository#insertIfAbsent}. */
   protected Profile() {}
