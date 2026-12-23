@@ -1,4 +1,4 @@
-/** Profile photos: for now, the upload requests and the object storage they go to. */
+/** Profile photos: for now, the upload requests, their object storage and its cleanup. */
 @NullMarked
 package io.github.jaouadioussama.pixora.user.photo;
 

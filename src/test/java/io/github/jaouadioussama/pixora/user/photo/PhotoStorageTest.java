@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
+import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class PhotoStorageTest {
@@ -43,8 +44,10 @@ class PhotoStorageTest {
   }
 
   private static URI presign() {
-    try (S3Presigner presigner = new PhotoStorageConfig().s3Presigner(PROPERTIES)) {
-      return new PhotoStorage(presigner, PROPERTIES).presignUpload(PHOTO_ID, "image/png", 1234);
+    PhotoStorageConfig config = new PhotoStorageConfig();
+    try (S3Client s3 = config.s3Client(PROPERTIES);
+        S3Presigner presigner = config.s3Presigner(PROPERTIES)) {
+      return new PhotoStorage(s3, presigner, PROPERTIES).presignUpload(PHOTO_ID, "image/png", 1234);
     }
   }
 }
