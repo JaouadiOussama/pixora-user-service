@@ -30,7 +30,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestJwtDecoderConfig.class)
 class ProfileContractIT extends AbstractIntegrationTest {
 
-  private static final String ME = "/api/v1/me";
+  private static final String GET_ME = "/api/v1/me";
+  private static final String PATCH_ME = GET_ME;
   private static final String GET_PROFILE = "/api/v1/users/{username}";
 
   private final ContractValidator contract = ContractValidator.forUserService();
@@ -46,7 +47,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response =
         me(TOKENS.valid(sub.toString(), username, "sara@example.com"));
 
-    contract.assertConforms("GET", ME, response);
+    contract.assertConforms("GET", GET_ME, response);
     assertThat(response.getContentAsString())
         .contains("\"id\":\"" + sub + "\"")
         .contains("\"username\":\"" + username + "\"")
@@ -61,7 +62,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response =
         me(TOKENS.valid(sub.toString(), "lena." + sub, "lena@example.com"));
 
-    contract.assertConforms("GET", ME, response);
+    contract.assertConforms("GET", GET_ME, response);
   }
 
   @Test
@@ -71,7 +72,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
 
     MockHttpServletResponse response = me(token);
 
-    contract.assertConforms("GET", ME, response);
+    contract.assertConforms("GET", GET_ME, response);
     assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"0\"");
     assertThat(response.getContentAsString())
         .doesNotContain("displayName")
@@ -92,7 +93,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
 
     MockHttpServletResponse response = me(token);
 
-    contract.assertConforms("GET", ME, response);
+    contract.assertConforms("GET", GET_ME, response);
     assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"1\"");
     assertThat(response.getContentAsString())
         .contains("\"displayName\":\"Sara K.\"")
@@ -108,7 +109,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .andReturn()
             .getResponse();
 
-    contract.assertConforms("GET", ME, response);
+    contract.assertConforms("GET", GET_ME, response);
   }
 
   @Test
@@ -200,7 +201,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .andReturn()
             .getResponse();
 
-    contract.assertConforms("PATCH", ME, response);
+    contract.assertConforms("PATCH", PATCH_ME, response);
   }
 
   private MockHttpServletResponse profile(String username) throws Exception {

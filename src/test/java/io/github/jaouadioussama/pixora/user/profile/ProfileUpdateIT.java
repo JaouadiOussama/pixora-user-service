@@ -10,6 +10,7 @@ import io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
@@ -250,9 +251,7 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
   }
 
   private static String eTag(MockHttpServletResponse response) {
-    String eTag = response.getHeader(HttpHeaders.ETAG);
-    assertThat(eTag).isNotNull();
-    return String.valueOf(eTag);
+    return Objects.requireNonNull(response.getHeader(HttpHeaders.ETAG));
   }
 
   private static JsonNode json(MockHttpServletResponse response) throws Exception {
