@@ -12,6 +12,9 @@ interface ProfileRepository extends Repository<Profile, UUID> {
 
   Optional<Profile> findById(UUID id);
 
+  /** Writes the pending changes now, so the entity carries its new version. */
+  void flush();
+
   /** The username is stored in lower case and unique, so this uses its unique index. */
   Optional<Profile> findByUsername(String username);
 

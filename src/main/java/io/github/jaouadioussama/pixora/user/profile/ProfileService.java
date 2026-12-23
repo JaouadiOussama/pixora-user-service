@@ -1,21 +1,31 @@
 package io.github.jaouadioussama.pixora.user.profile;
 
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import io.github.jaouadioussama.pixora.user.config.ValidationFailedException;
+import io.github.jaouadioussama.pixora.user.config.ValidationFailedException.FieldError;
+import jakarta.validation.Validator;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/** Finds the signed-in user's profile and creates it from the token on the first request. */
+/** The profiles: creates the caller's on the first request, reads them and changes the caller's. */
 @Service
 class ProfileService {
 
   private final ProfileRepository repository;
 
-  ProfileService(ProfileRepository repository) {
+  private final Validator validator;
+
+  ProfileService(ProfileRepository repository, Validator validator) {
     this.repository = repository;
+    this.validator = validator;
   }
 
   VersionedProfile getOrCreate(Jwt jwt) {
@@ -24,6 +34,31 @@ class ProfileService {
         .findById(id)
         .map(ProfileService::toVersioned)
         .orElseGet(() -> create(id, jwt));
+  }
+
+  /** Applies the patch to the caller's own profile, if {@code ifMatch} is its current tag. */
+  @Transactional
+  VersionedProfile update(Jwt jwt, String ifMatch, ProfilePatch patch) {
+    // The precondition comes first: a stale tab gets 412, not errors on an edit it can't save.
+    Profile profile =
+        repository
+            .findById(subject(jwt))
+            .filter(found -> toVersioned(found).eTag().equals(ifMatch))
+            .orElseThrow(ProfileService::stale);
+    validate(patch);
+    if (patch.setsDisplayName()) {
+      profile.changeDisplayName(patch.displayName());
+    }
+    if (patch.setsBio()) {
+      profile.changeBio(patch.bio());
+    }
+    try {
+      repository.flush();
+    } catch (OptimisticLockingFailureException _) {
+      // Another save won the race since our read, so the caller's If-Match is stale too.
+      throw stale();
+    }
+    return toVersioned(profile);
   }
 
   /** Finds any user's public profile; the username is matched ignoring capitals. */
@@ -35,6 +70,30 @@ class ProfileService {
             () ->
                 new ProblemException(
                     HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "No profile has this username."));
+  }
+
+  private static ProblemException stale() {
+    return new ProblemException(
+        HttpStatus.PRECONDITION_FAILED,
+        "PRECONDITION_FAILED",
+        "The profile changed since you read it.");
+  }
+
+  private void validate(ProfilePatch patch) {
+    List<FieldError> errors = new ArrayList<>(patch.errors());
+    for (var violation : validator.validate(patch)) {
+      String code = violation.getMessage();
+      errors.add(
+          new FieldError(
+              violation.getPropertyPath().toString(),
+              code,
+              code.equals(UserText.Problem.TOO_LONG.name())
+                  ? "The text is longer than this field allows."
+                  : "The text has characters that are not allowed."));
+    }
+    if (!errors.isEmpty()) {
+      throw new ValidationFailedException(errors);
+    }
   }
 
   private VersionedProfile create(UUID id, Jwt jwt) {

@@ -13,6 +13,12 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  # A JSON body is parsed whole before any check, so cap it. The largest valid patch is about 24 KB.
+  jackson:
+    factory:
+      constraints:
+        read:
+          max-document-length: 32768 # bytes
 
 management:
   endpoints:

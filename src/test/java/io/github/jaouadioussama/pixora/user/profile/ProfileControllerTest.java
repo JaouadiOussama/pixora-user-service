@@ -2,8 +2,11 @@ package io.github.jaouadioussama.pixora.user.profile;
 
 import static io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig.TOKENS;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +17,9 @@ import io.github.jaouadioussama.pixora.user.config.WebSliceTestConfig;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -22,6 +28,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(ProfileController.class)
 @Import(WebSliceTestConfig.class)
@@ -132,6 +139,83 @@ class ProfileControllerTest {
         .andExpect(status().isUnauthorized())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+  }
+
+  @Test
+  void shouldReturnTheNewETagAfterAPatch() throws Exception {
+    when(service.update(any(), eq("\"3\""), any())).thenReturn(me(4, "Sara K.", null));
+
+    mockMvc
+        .perform(patchMe("{\"displayName\":\"Sara K.\"}").header(HttpHeaders.IF_MATCH, "\"3\""))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.ETAG, "\"4\""))
+        .andExpect(jsonPath("$.displayName").value("Sara K."));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"application/json", "garbage"})
+  void shouldReturn415WithAcceptPatchForAnotherContentType(String type) throws Exception {
+    mockMvc
+        .perform(patchMe("{}", type))
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(header().string("Accept-Patch", "application/merge-patch+json"))
+        .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
+  }
+
+  // No If-Match on purpose: a body that can't be read is reported before the precondition.
+  @ParameterizedTest
+  @ValueSource(strings = {"", "{", "{} x", "[]", "\"x\"", "null"})
+  void shouldReturn400WhenTheBodyIsNotAJsonObject(String body) throws Exception {
+    mockMvc
+        .perform(patchMe(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+        .andExpect(jsonPath("$.errors").doesNotExist());
+  }
+
+  @Test
+  void shouldReturn400WhenTheBodyIsOverTheLimit() throws Exception {
+    mockMvc
+        .perform(patchMe("{\"bio\":\"" + "x".repeat(40_000) + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    verifyNoInteractions(service);
+  }
+
+  // The invalid member shows that the precondition is reported before the fields.
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = "*")
+  void shouldReturn428WhenIfMatchIsMissingOrAStar(@Nullable String ifMatch) throws Exception {
+    MockHttpServletRequestBuilder request = patchMe("{\"email\":\"x@example.com\"}");
+    if (ifMatch != null) {
+      request.header(HttpHeaders.IF_MATCH, ifMatch);
+    }
+
+    mockMvc
+        .perform(request)
+        .andExpect(status().isPreconditionRequired())
+        .andExpect(jsonPath("$.code").value("PRECONDITION_REQUIRED"));
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void shouldReturn401WhenPatchingWithoutAToken() throws Exception {
+    mockMvc
+        .perform(patch("/v1/users/me").contentType(MediaType.TEXT_PLAIN).content("{"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+  }
+
+  private static MockHttpServletRequestBuilder patchMe(String body) {
+    return patchMe(body, "application/merge-patch+json");
+  }
+
+  private static MockHttpServletRequestBuilder patchMe(String body, String contentType) {
+    return patch("/v1/users/me")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+        .header(HttpHeaders.CONTENT_TYPE, contentType)
+        .content(body);
   }
 
   private static VersionedProfile me(

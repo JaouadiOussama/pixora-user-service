@@ -1,17 +1,21 @@
 package io.github.jaouadioussama.pixora.user.config;
 
+import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -29,6 +33,9 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
       "Authentication is required to access this resource.";
   private static final String FORBIDDEN_DETAIL = "You are not allowed to access this resource.";
   private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
+  private static final URI VALIDATION_FAILED_TYPE =
+      URI.create(
+          "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed");
 
   @ExceptionHandler(AuthenticationException.class)
   ResponseEntity<ProblemDetail> handleAuthentication() {
@@ -48,10 +55,33 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
         .body(problem(exception.status(), exception.code(), exception.detail()));
   }
 
+  @ExceptionHandler(ValidationFailedException.class)
+  ResponseEntity<ProblemDetail> handleInvalidFields(ValidationFailedException exception) {
+    ProblemDetail problem =
+        problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "One or more fields are invalid.");
+    problem.setType(VALIDATION_FAILED_TYPE);
+    problem.setTitle("Validation failed");
+    problem.setProperty("errors", exception.errors());
+    return ResponseEntity.badRequest().body(problem);
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, WebRequest request) {
     LOG.error("Unexpected error on {}", request.getDescription(false), exception);
     return ResponseEntity.internalServerError().body(internalError());
+  }
+
+  /** Every 415 of a PATCH names the patch format, even when the Content-Type can't be parsed. */
+  @Override
+  protected @Nullable ResponseEntity<Object> handleHttpMediaTypeNotSupported(
+      HttpMediaTypeNotSupportedException exception,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
+    if (request instanceof ServletWebRequest web && web.getHttpMethod() == HttpMethod.PATCH) {
+      headers.setAcceptPatch(exception.getSupportedMediaTypes());
+    }
+    return super.handleHttpMediaTypeNotSupported(exception, headers, status, request);
   }
 
   /**
