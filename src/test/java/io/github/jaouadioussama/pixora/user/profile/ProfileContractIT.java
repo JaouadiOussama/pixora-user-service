@@ -77,6 +77,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     assertThat(response.getContentAsString())
         .doesNotContain("displayName")
         .doesNotContain("bio")
+        .doesNotContain("photo")
         .doesNotContain("null");
   }
 
@@ -141,6 +142,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     assertThat(response.getContentAsString())
         .doesNotContain("displayName")
         .doesNotContain("bio")
+        .doesNotContain("photo")
         .doesNotContain("null");
   }
 

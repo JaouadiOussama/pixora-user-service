@@ -29,7 +29,7 @@ public class ProfileService {
     this.validator = validator;
   }
 
-  VersionedProfile getOrCreate(Jwt jwt) {
+  public VersionedProfile getOrCreate(Jwt jwt) {
     UUID id = subject(jwt);
     return repository
         .findById(id)
@@ -51,6 +51,20 @@ public class ProfileService {
       var _ = repository.findLockedById(id);
     }
     return id;
+  }
+
+  /**
+   * Points the user's profile at this photo, which raises its version and so changes its {@code
+   * ETag}. The caller's transaction must hold the profile's lock ({@link #lockOwnProfile}).
+   *
+   * @return the profile with the photo
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public VersionedProfile changePhoto(UUID id, UUID photoId) {
+    Profile profile = repository.findById(id).orElseThrow();
+    profile.changePhoto(photoId);
+    repository.flush();
+    return toVersioned(profile);
   }
 
   /** Applies the patch to the caller's own profile, if {@code ifMatch} is its current tag. */
@@ -117,7 +131,7 @@ public class ProfileService {
     String username = requiredClaim(jwt, "preferred_username");
     String email = requiredClaim(jwt, "email");
     if (repository.insertIfAbsent(id, username, email) == 1) {
-      return new VersionedProfile(new ProfileResponse(id, username, email, null, null), 0);
+      return new VersionedProfile(new ProfileResponse(id, username, email, null, null, null), 0);
     }
     // Another request created it between our read and our insert: answer with what it stored.
     // If nothing is stored, the insert hit a unique value of a different profile (its username).
@@ -150,7 +164,11 @@ public class ProfileService {
 
   private static UserProfileResponse toUserProfile(Profile profile) {
     return new UserProfileResponse(
-        profile.id(), profile.username(), profile.displayName(), profile.bio());
+        profile.id(),
+        profile.username(),
+        profile.displayName(),
+        profile.bio(),
+        Photo.of(profile.photoId()));
   }
 
   private static VersionedProfile toVersioned(Profile profile) {
@@ -160,7 +178,8 @@ public class ProfileService {
             profile.username(),
             profile.email(),
             profile.displayName(),
-            profile.bio()),
+            profile.bio(),
+            Photo.of(profile.photoId())),
         profile.version());
   }
 }

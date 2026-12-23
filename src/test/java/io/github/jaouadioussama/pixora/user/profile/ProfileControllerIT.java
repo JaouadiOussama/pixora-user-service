@@ -49,7 +49,7 @@ class ProfileControllerIT extends AbstractIntegrationTest {
     ProfileResponse second = me(token);
 
     assertThat(first)
-        .isEqualTo(new ProfileResponse(sub, "sara." + sub, "sara@example.com", null, null));
+        .isEqualTo(new ProfileResponse(sub, "sara." + sub, "sara@example.com", null, null, null));
     assertThat(second).isEqualTo(first);
     assertThat(profilesWithId(sub)).isEqualTo(1);
   }

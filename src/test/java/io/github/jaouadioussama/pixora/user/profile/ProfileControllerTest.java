@@ -91,7 +91,7 @@ class ProfileControllerTest {
   @Test
   void shouldReturnTheFourFieldsOfAnotherUsersProfileAndNeverTheEmail() throws Exception {
     when(service.getByUsername("Sara.K"))
-        .thenReturn(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk."));
+        .thenReturn(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null));
 
     mockMvc
         .perform(get("/v1/users/Sara.K").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
@@ -107,7 +107,7 @@ class ProfileControllerTest {
   @Test
   void shouldOmitUnsetFieldsInsteadOfWritingNullOrEmptyStrings() throws Exception {
     when(service.getByUsername("tom_87"))
-        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null));
+        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null, null));
 
     mockMvc
         .perform(get("/v1/users/tom_87").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
@@ -221,7 +221,7 @@ class ProfileControllerTest {
   private static VersionedProfile me(
       long version, @Nullable String displayName, @Nullable String bio) {
     return new VersionedProfile(
-        new ProfileResponse(ID, "sara.k", "sara.k@example.com", displayName, bio), version);
+        new ProfileResponse(ID, "sara.k", "sara.k@example.com", displayName, bio, null), version);
   }
 
   private static String token() {

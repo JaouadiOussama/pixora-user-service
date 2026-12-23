@@ -9,4 +9,8 @@ import org.jspecify.annotations.Nullable;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 record UserProfileResponse(
-    UUID id, String username, @Nullable String displayName, @Nullable String bio) {}
+    UUID id,
+    String username,
+    @Nullable String displayName,
+    @Nullable String bio,
+    @Nullable Photo photo) {}
