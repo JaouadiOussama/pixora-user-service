@@ -1,7 +1,9 @@
 package io.github.jaouadioussama.pixora.user.profile;
 
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -11,6 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 interface ProfileRepository extends Repository<Profile, UUID> {
 
   Optional<Profile> findById(UUID id);
+
+  /** Reads the profile and locks its row until the transaction ends. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  Optional<Profile> findLockedById(UUID id);
 
   /** Writes the pending changes now, so the entity carries its new version. */
   void flush();
