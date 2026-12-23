@@ -29,7 +29,7 @@ The other defaults match that stack. The service listens on `8080`.
 
 ## This repository
 
-- Root package `io.github.jaouadioussama.pixora.user`. Features: `profile/`, `photo/`, `follow/`; plus `outbox/` and `config/`.
+- Root package `io.github.jaouadioussama.pixora.user`. Features: `profile/`, `photo/`, `follow/`; plus `outbox/` and `config/`. `follow/` and `outbox/` don't exist yet.
 - Database `user`: Flyway migrations in `src/main/resources/db/migration` (`V<NNN>__<what>.sql`, the next free number).
 - Public API: `/api/v1/users/...` and `/api/v1/me/...` at the gateway, served here as `/v1/users/...`.
 - Produces: `UserProfileCreated`, `UserProfileUpdated`, `UserFollowed`, `UserUnfollowed`. Consumes: nothing.
