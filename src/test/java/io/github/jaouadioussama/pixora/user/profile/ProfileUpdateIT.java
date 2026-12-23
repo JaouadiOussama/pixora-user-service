@@ -60,7 +60,7 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
   }
 
   static Stream<Arguments> acceptedNames() {
-    String mixed = "Zoë O'Neil-3, Σάρα 日本 😀";
+    String mixed = "Zoë O'Neil-3, Σάρα 日本 😀" + "é".repeat(27); // 50 characters
     return Stream.of(
         Arguments.of("S", "S"),
         Arguments.of(mixed, mixed),
