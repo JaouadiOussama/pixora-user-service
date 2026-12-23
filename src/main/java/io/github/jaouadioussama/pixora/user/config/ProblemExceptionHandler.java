@@ -1,8 +1,10 @@
 package io.github.jaouadioussama.pixora.user.config;
 
+import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -29,6 +31,10 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
       "Authentication is required to access this resource.";
   private static final String FORBIDDEN_DETAIL = "You are not allowed to access this resource.";
   private static final String INTERNAL_ERROR_DETAIL = "An unexpected error occurred.";
+  private static final String CONFLICT_DETAIL = "The resource changed since you read it.";
+  private static final URI VALIDATION_FAILED_TYPE =
+      URI.create(
+          "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#validation-failed");
 
   @ExceptionHandler(AuthenticationException.class)
   ResponseEntity<ProblemDetail> handleAuthentication() {
@@ -46,6 +52,23 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
   ResponseEntity<ProblemDetail> handleProblem(ProblemException exception) {
     return ResponseEntity.status(exception.status())
         .body(problem(exception.status(), exception.code(), exception.detail()));
+  }
+
+  @ExceptionHandler(ValidationFailedException.class)
+  ResponseEntity<ProblemDetail> handleInvalidFields(ValidationFailedException exception) {
+    ProblemDetail problem =
+        problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "One or more fields are invalid.");
+    problem.setType(VALIDATION_FAILED_TYPE);
+    problem.setTitle("Validation failed");
+    problem.setProperty("errors", exception.errors());
+    return ResponseEntity.badRequest().body(problem);
+  }
+
+  /** Two saves read the same version and the other one won: the caller's copy is stale. */
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ResponseEntity<ProblemDetail> handleConcurrentUpdate() {
+    return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED)
+        .body(problem(HttpStatus.PRECONDITION_FAILED, "PRECONDITION_FAILED", CONFLICT_DETAIL));
   }
 
   @ExceptionHandler(Exception.class)
