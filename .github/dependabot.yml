@@ -1,0 +1,20 @@
+# https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    # A new release must be 7 days old before Dependabot proposes it (supply-chain safety).
+    # Security updates are never delayed.
+    cooldown:
+      default-days: 7
+    # Spring Boot and Spring Cloud stay on their minor line: a minor or major update needs an ADR (ADR-0023).
+    ignore:
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.springframework.cloud:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: build
+      include: scope

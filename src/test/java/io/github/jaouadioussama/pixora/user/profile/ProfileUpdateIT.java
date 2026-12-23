@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
 import io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -41,6 +44,7 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
   private static final String FAMILY = "👩‍👩‍👧";
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private JdbcClient jdbc;
 
   private final User sara = User.named("sara");
   private final User omar = User.named("omar");
@@ -183,6 +187,32 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
     assertThat(eTag(update(sara, Map.of("displayName", " Sara ")))).isEqualTo(eTag);
   }
 
+  @Test
+  void shouldSetUpdatedAtWhenThePatchChangesTheProfile() throws Exception {
+    read(sara);
+    assertThat(updatedAt(sara)).isNull();
+
+    update(sara, Map.of("displayName", "Sara"));
+    Instant first = updatedAt(sara);
+    update(sara, Map.of("bio", "At dusk."));
+
+    assertThat(first).isNotNull();
+    assertThat(updatedAt(sara)).isAfter(first);
+  }
+
+  @Test
+  void shouldKeepUpdatedAtAndETagWhenThePatchChangesNothing() throws Exception {
+    String eTag = eTag(update(sara, Map.of("displayName", "Sara")));
+    Instant changed = updatedAt(sara);
+
+    String afterEmpty = eTag(update(sara, Map.of()));
+    String afterSame = eTag(update(sara, Map.of("displayName", " Sara ")));
+
+    assertThat(List.of(afterEmpty, afterSame)).containsOnly(eTag);
+    assertThat(changed).isNotNull();
+    assertThat(updatedAt(sara)).isEqualTo(changed);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"\"0\"", "\"1\"", "1", "W/\"1\"", "garbage"})
   void shouldAnswer412ForAStaleOrMalformedETag(String ifMatch) throws Exception {
@@ -234,6 +264,16 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
     assertThat(calls.stream().map(CompletableFuture::join))
         .containsOnlyOnce(200)
         .containsOnly(200, 412);
+  }
+
+  private @Nullable Instant updatedAt(User user) {
+    Object value =
+        jdbc.sql("SELECT updated_at FROM profile WHERE username = :username")
+            .param("username", user.username())
+            .query()
+            .singleRow()
+            .get("updated_at");
+    return value == null ? null : ((Timestamp) value).toInstant();
   }
 
   private MockHttpServletResponse read(User user) throws Exception {

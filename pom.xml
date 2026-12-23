@@ -195,7 +195,10 @@
         </executions>
       </plugin>
 
-      <!-- Fetches the contract at the pinned hub commit; the URL has the SHA, so a cached file is never stale. -->
+      <!--
+        Fetches the contract at the pinned hub commit. overwrite: the plugin would otherwise keep the file of the
+        previous commit and cache it under the new URL. The URL has the SHA, so the cache is still safe to use.
+      -->
       <plugin>
         <groupId>io.github.download-maven-plugin</groupId>
         <artifactId>download-maven-plugin</artifactId>
@@ -210,6 +213,7 @@
             <configuration>
               <url>https://raw.githubusercontent.com/JaouadiOussama/pixora/${pixora.contracts.ref}/contracts/openapi/user-service.yaml</url>
               <outputDirectory>${project.build.directory}/contracts</outputDirectory>
+              <overwrite>true</overwrite>
             </configuration>
           </execution>
         </executions>
