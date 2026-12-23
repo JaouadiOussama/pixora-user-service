@@ -22,6 +22,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
     <archunit.version>1.5.1</archunit.version>
+    <aws-sdk.version>2.61.0</aws-sdk.version>
     <download-maven-plugin.version>2.2.0</download-maven-plugin.version>
     <error-prone.version>2.53.0</error-prone.version>
     <google-java-format.version>1.35.0</google-java-format.version>
@@ -37,6 +38,18 @@
     <sonar.projectKey>JaouadiOussama_pixora-user-service</sonar.projectKey>
     <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${aws-sdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
@@ -75,6 +88,17 @@
     <dependency>
       <groupId>org.jspecify</groupId>
       <artifactId>jspecify</artifactId>
+    </dependency>
+    <!-- The blocking Apache 5 client is the only SDK HTTP client here: this is a servlet app (ADR-0030). -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>netty-nio-client</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
 
     <dependency>
