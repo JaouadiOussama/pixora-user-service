@@ -184,7 +184,7 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"\"0\"", "1", "W/\"1\"", "garbage"})
+  @ValueSource(strings = {"\"0\"", "\"1\"", "1", "W/\"1\"", "garbage"})
   void shouldAnswer412ForAStaleOrMalformedETag(String ifMatch) throws Exception {
     update(sara, Map.of("displayName", "Sara"));
 
@@ -193,6 +193,23 @@ class ProfileUpdateIT extends AbstractIntegrationTest {
     assertThat(response.getStatus()).isEqualTo(412);
     assertThat(json(response).get("code").stringValue()).isEqualTo("PRECONDITION_FAILED");
     assertThat(text(read(sara), "displayName")).isEqualTo("Sara");
+  }
+
+  @Test
+  void shouldGiveTwoUsersWithTheSameVersionDifferentETags() throws Exception {
+    assertThat(eTag(read(sara))).isNotEqualTo(eTag(read(omar)));
+  }
+
+  // Sara's edit form is still open when Omar logs in: the save carries his session and her ETag.
+  @Test
+  void shouldAnswer412ForAnotherUsersETagAtTheSameVersion() throws Exception {
+    String sarasETag = eTag(read(sara));
+    String before = read(omar).getContentAsString();
+
+    MockHttpServletResponse response = update(omar, sarasETag, Map.of("displayName", "Sara"));
+
+    assertThat(response.getStatus()).isEqualTo(412);
+    assertThat(read(omar).getContentAsString()).isEqualTo(before);
   }
 
   @Test

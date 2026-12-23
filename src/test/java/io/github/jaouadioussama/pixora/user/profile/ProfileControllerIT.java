@@ -62,7 +62,7 @@ class ProfileControllerIT extends AbstractIntegrationTest {
     String first = eTag(token);
     String second = eTag(token);
 
-    assertThat(first).isEqualTo("\"0\"");
+    assertThat(first).isEqualTo("\"" + sub + "-0\"");
     assertThat(second).isEqualTo(first);
   }
 
