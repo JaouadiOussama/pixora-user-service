@@ -57,13 +57,13 @@ class ProfileControllerTest {
   }
 
   @Test
-  void shouldSendTheVersionAsAStrongETag() throws Exception {
+  void shouldSendTheIdAndVersionAsAStrongETag() throws Exception {
     when(service.getOrCreate(any())).thenReturn(me(3, null, null));
 
     mockMvc
         .perform(get("/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
         .andExpect(status().isOk())
-        .andExpect(header().string(HttpHeaders.ETAG, "\"3\""));
+        .andExpect(header().string(HttpHeaders.ETAG, "\"" + ID + "-3\""));
   }
 
   @Test
@@ -148,7 +148,7 @@ class ProfileControllerTest {
     mockMvc
         .perform(patchMe("{\"displayName\":\"Sara K.\"}").header(HttpHeaders.IF_MATCH, "\"3\""))
         .andExpect(status().isOk())
-        .andExpect(header().string(HttpHeaders.ETAG, "\"4\""))
+        .andExpect(header().string(HttpHeaders.ETAG, "\"" + ID + "-4\""))
         .andExpect(jsonPath("$.displayName").value("Sara K."));
   }
 

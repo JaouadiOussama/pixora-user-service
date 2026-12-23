@@ -73,7 +73,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response = me(token);
 
     contract.assertConforms("GET", GET_ME, response);
-    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"0\"");
+    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"" + sub + "-0\"");
     assertThat(response.getContentAsString())
         .doesNotContain("displayName")
         .doesNotContain("bio")
@@ -94,7 +94,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
     MockHttpServletResponse response = me(token);
 
     contract.assertConforms("GET", GET_ME, response);
-    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"1\"");
+    assertThat(response.getHeader(HttpHeaders.ETAG)).isEqualTo("\"" + sub + "-1\"");
     assertThat(response.getContentAsString())
         .contains("\"displayName\":\"Sara K.\"")
         .contains("\"bio\":\"At dusk.\"");
@@ -176,18 +176,19 @@ class ProfileContractIT extends AbstractIntegrationTest {
       delimiter = '|',
       textBlock =
           """
-          200 | "0" | application/merge-patch+json | {"displayName":"Sara K."}
-          400 | "0" | application/merge-patch+json | {"displayName":1,"email":"x"}
-          400 | "0" | application/merge-patch+json | []
-          412 | "9" | application/merge-patch+json | {}
-          415 | "0" | application/json             | {}
+          200 | 0 | application/merge-patch+json | {"displayName":"Sara K."}
+          400 | 0 | application/merge-patch+json | {"displayName":1,"email":"x"}
+          400 | 0 | application/merge-patch+json | []
+          412 | 9 | application/merge-patch+json | {}
+          415 | 0 | application/json             | {}
           428 | *   | application/merge-patch+json | {}
           """)
   void shouldMatchTheContractWhenTheProfileIsPatched(
-      int expected, String ifMatch, String contentType, String body) throws Exception {
+      int expected, String version, String contentType, String body) throws Exception {
     UUID sub = UUID.randomUUID();
     String token = TOKENS.valid(sub.toString(), "sara." + sub, "sara@example.com");
     me(token);
+    String ifMatch = version.equals("*") ? version : "\"" + sub + "-" + version + "\"";
 
     MockHttpServletResponse response =
         mockMvc

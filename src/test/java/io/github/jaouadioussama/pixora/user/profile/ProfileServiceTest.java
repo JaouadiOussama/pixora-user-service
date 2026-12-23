@@ -184,7 +184,8 @@ class ProfileServiceTest {
     Profile stored = profile("sara.k", "Sara", "At dusk.");
     when(repository.findById(ID)).thenReturn(Optional.of(stored));
 
-    service.update(token("sara.k", "s@example.com"), "\"0\"", patch("Sara K", null, true, false));
+    service.update(
+        token("sara.k", "s@example.com"), "\"" + ID + "-0\"", patch("Sara K", null, true, false));
 
     verify(stored).changeDisplayName("Sara K");
     verify(stored, never()).changeBio(any());
@@ -196,7 +197,7 @@ class ProfileServiceTest {
     Profile stored = profile("sara.k", null, null);
     when(repository.findById(ID)).thenReturn(Optional.of(stored));
 
-    assertStale("\"1\"", patch("x".repeat(51), null, true, false));
+    assertStale("\"" + ID + "-1\"", patch("x".repeat(51), null, true, false));
     verify(repository, never()).flush();
   }
 
@@ -204,7 +205,7 @@ class ProfileServiceTest {
   void shouldAnswer412WhenTheUserHasNoProfile() {
     when(repository.findById(ID)).thenReturn(Optional.empty());
 
-    assertStale("\"0\"", patch(null, null, false, false));
+    assertStale("\"" + ID + "-0\"", patch(null, null, false, false));
   }
 
   @Test
@@ -213,7 +214,7 @@ class ProfileServiceTest {
     when(repository.findById(ID)).thenReturn(Optional.of(stored));
     doThrow(new OptimisticLockingFailureException("stale")).when(repository).flush();
 
-    assertStale("\"0\"", patch("Sara", null, true, false));
+    assertStale("\"" + ID + "-0\"", patch("Sara", null, true, false));
   }
 
   @Test
@@ -228,7 +229,8 @@ class ProfileServiceTest {
             "a\u202Eb",
             List.of(new FieldError("email", "UNKNOWN_FIELD", "No.")));
 
-    assertThatThrownBy(() -> service.update(token("sara.k", "s@example.com"), "\"0\"", invalid))
+    assertThatThrownBy(
+            () -> service.update(token("sara.k", "s@example.com"), "\"" + ID + "-0\"", invalid))
         .isInstanceOfSatisfying(
             ValidationFailedException.class,
             e ->
