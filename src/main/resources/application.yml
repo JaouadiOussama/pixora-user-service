@@ -32,3 +32,12 @@ pixora:
     issuer: ${JWT_ISSUER_URI:http://keycloak.localhost:8180/realms/pixora}
     jwks-uri: ${JWT_JWKS_URI:${JWT_ISSUER_URI:http://keycloak.localhost:8180/realms/pixora}/protocol/openid-connect/certs}
     audience: pixora-api
+  # Object storage for profile photos, with user-service's own key (hub compose/README.md).
+  photo:
+    s3:
+      endpoint: ${S3_ENDPOINT:http://s3.localhost:8333}
+      region: ${S3_REGION:us-east-1}
+      access-key: ${S3_ACCESS_KEY:user-service}
+      secret-key: ${S3_SECRET_KEY:} # no default: the service does not start without it
+      uploads-bucket: ${S3_UPLOADS_BUCKET:uploads}
+      media-bucket: ${S3_MEDIA_BUCKET:media}
