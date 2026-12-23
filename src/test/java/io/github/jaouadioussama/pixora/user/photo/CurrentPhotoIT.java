@@ -90,6 +90,8 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
     UUID first = upload(sara);
     service.makeCurrent(sara.jwt(), first);
     UUID second = upload(sara);
+    resetUpdatedAt(first);
+    resetUpdatedAt(second);
 
     service.makeCurrent(sara.jwt(), second);
 
@@ -144,6 +146,7 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
   @Test
   void shouldRetireAPendingUploadWhenItIsRefused() {
     UUID photo = upload(sara);
+    resetUpdatedAt(photo);
 
     service.retireIfPending(photo);
 
@@ -183,6 +186,23 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
     assertThat(status(first)).isEqualTo("RETIRED");
     assertThat(status(second)).isEqualTo("CURRENT");
     assertShows(me(sara), second);
+  }
+
+  @Test
+  void shouldNotBlockReferencesToTheProfileWhileASaveIsStillRunning() {
+    UUID photo = upload(sara);
+    // The lock a foreign key check takes, here from another connection than the save's.
+    Runnable reference =
+        () ->
+            jdbc.queryForList(
+                "SELECT 1 FROM profile WHERE id = ?::uuid FOR KEY SHARE NOWAIT",
+                sara.jwt().getSubject());
+
+    transaction.executeWithoutResult(
+        _ -> {
+          service.makeCurrent(sara.jwt(), photo);
+          CompletableFuture.runAsync(reference).join();
+        });
   }
 
   @Test
@@ -259,6 +279,11 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
   private String status(UUID photo) {
     return Objects.requireNonNull(
         jdbc.queryForObject("SELECT status FROM profile_photo WHERE id = ?", String.class, photo));
+  }
+
+  /** An upload's insert already leaves {@code updated_at} later than {@code created_at}. */
+  private void resetUpdatedAt(UUID photo) {
+    jdbc.update("UPDATE profile_photo SET updated_at = created_at WHERE id = ?", photo);
   }
 
   private boolean updatedSinceCreated(UUID photo) {
