@@ -26,6 +26,10 @@ class Profile {
 
   private @Nullable String bio;
 
+  /** The current photo, a row of the photo package; {@code null} without one. */
+  @Column(name = "photo_id")
+  private @Nullable UUID photoId;
+
   @Version private long version;
 
   @Column(name = "created_at", nullable = false, updatable = false)
@@ -67,6 +71,14 @@ class Profile {
 
   void changeBio(@Nullable String bio) {
     this.bio = bio;
+  }
+
+  @Nullable UUID photoId() {
+    return photoId;
+  }
+
+  void changePhoto(UUID photoId) {
+    this.photoId = photoId;
   }
 
   long version() {

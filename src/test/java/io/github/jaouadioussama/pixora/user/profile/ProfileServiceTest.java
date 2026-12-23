@@ -54,7 +54,7 @@ class ProfileServiceTest {
     VersionedProfile profile = service.getOrCreate(token("changed.name", "changed@example.com"));
 
     assertThat(profile.response())
-        .isEqualTo(new ProfileResponse(ID, "sara.k", "sara.k@example.com", null, null));
+        .isEqualTo(new ProfileResponse(ID, "sara.k", "sara.k@example.com", null, null, null));
     verify(repository, never()).insertIfAbsent(ID, "changed.name", "changed@example.com");
   }
 
@@ -128,7 +128,8 @@ class ProfileServiceTest {
 
     UserProfileResponse response = service.getByUsername("Sara.K");
 
-    assertThat(response).isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk."));
+    assertThat(response)
+        .isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null));
   }
 
   @Test
@@ -176,7 +177,7 @@ class ProfileServiceTest {
       @Nullable String displayName,
       @Nullable String bio) {
     return new VersionedProfile(
-        new ProfileResponse(ID, username, email, displayName, bio), version);
+        new ProfileResponse(ID, username, email, displayName, bio, null), version);
   }
 
   @Test
