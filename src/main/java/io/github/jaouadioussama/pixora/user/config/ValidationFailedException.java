@@ -20,7 +20,7 @@ public class ValidationFailedException extends RuntimeException {
     this.errors = List.copyOf(errors);
   }
 
-  List<FieldError> errors() {
+  public List<FieldError> errors() {
     return errors;
   }
 }

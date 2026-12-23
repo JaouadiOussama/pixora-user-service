@@ -21,7 +21,7 @@ class ProfileController {
   @GetMapping("/me")
   ResponseEntity<ProfileResponse> me(@AuthenticationPrincipal Jwt jwt) {
     VersionedProfile profile = service.getOrCreate(jwt);
-    return ResponseEntity.ok().eTag("\"" + profile.version() + "\"").body(profile.response());
+    return ResponseEntity.ok().eTag(profile.eTag()).body(profile.response());
   }
 
   @GetMapping("/{username}")

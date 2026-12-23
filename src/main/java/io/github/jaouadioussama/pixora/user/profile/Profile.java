@@ -53,6 +53,14 @@ class Profile {
     return bio;
   }
 
+  void changeDisplayName(@Nullable String displayName) {
+    this.displayName = displayName;
+  }
+
+  void changeBio(@Nullable String bio) {
+    this.bio = bio;
+  }
+
   long version() {
     return version;
   }

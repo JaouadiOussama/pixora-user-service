@@ -2,12 +2,18 @@ package io.github.jaouadioussama.pixora.user.profile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import io.github.jaouadioussama.pixora.user.config.ValidationFailedException;
+import io.github.jaouadioussama.pixora.user.config.ValidationFailedException.FieldError;
+import jakarta.validation.Validation;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,7 +28,8 @@ class ProfileServiceTest {
   private static final UUID ID = UUID.fromString("0192f5e4-7c3a-4d2e-9b1a-3f4c5d6e7f80");
 
   private final ProfileRepository repository = mock(ProfileRepository.class);
-  private final ProfileService service = new ProfileService(repository);
+  private final ProfileService service =
+      new ProfileService(repository, Validation.buildDefaultValidatorFactory().getValidator());
 
   @Test
   void shouldCreateProfileFromTokenClaimsWhenNoneExists() {
@@ -168,6 +175,78 @@ class ProfileServiceTest {
       @Nullable String bio) {
     return new VersionedProfile(
         new ProfileResponse(ID, username, email, displayName, bio), version);
+  }
+
+  @Test
+  void shouldApplyOnlyTheMembersThePatchNames() {
+    Profile stored = profile("sara.k", "Sara", "At dusk.");
+    when(repository.findById(ID)).thenReturn(Optional.of(stored));
+
+    service.update(token("sara.k", "s@example.com"), "\"0\"", patch("Sara K", null, true, false));
+
+    verify(stored).changeDisplayName("Sara K");
+    verify(stored, never()).changeBio(any());
+    verify(repository).flush();
+  }
+
+  @Test
+  void shouldAnswer412BeforeCheckingTheFields() {
+    Profile stored = profile("sara.k", null, null);
+    when(repository.findById(ID)).thenReturn(Optional.of(stored));
+    ProfilePatch invalid = patch("x".repeat(51), null, true, false);
+
+    assertThatThrownBy(() -> service.update(token("sara.k", "s@example.com"), "\"1\"", invalid))
+        .isInstanceOfSatisfying(
+            ProblemException.class,
+            e -> assertThat(e.status()).isEqualTo(HttpStatus.PRECONDITION_FAILED));
+    verify(repository, never()).flush();
+  }
+
+  @Test
+  void shouldAnswer412WhenTheUserHasNoProfile() {
+    when(repository.findById(ID)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(
+            () ->
+                service.update(
+                    token("sara.k", "s@example.com"), "\"0\"", patch(null, null, false, false)))
+        .isInstanceOfSatisfying(
+            ProblemException.class,
+            e -> assertThat(e.status()).isEqualTo(HttpStatus.PRECONDITION_FAILED));
+  }
+
+  @Test
+  void shouldReportEveryInvalidFieldAndChangeNothing() {
+    Profile stored = profile("sara.k", null, null);
+    when(repository.findById(ID)).thenReturn(Optional.of(stored));
+    ProfilePatch invalid =
+        new ProfilePatch(
+            true,
+            "x".repeat(51),
+            true,
+            "a\u202Eb",
+            List.of(new FieldError("email", "UNKNOWN_FIELD", "No.")));
+
+    assertThatThrownBy(() -> service.update(token("sara.k", "s@example.com"), "\"0\"", invalid))
+        .isInstanceOfSatisfying(
+            ValidationFailedException.class,
+            e ->
+                assertThat(e.errors())
+                    .extracting(FieldError::field, FieldError::code)
+                    .containsExactlyInAnyOrder(
+                        tuple("email", "UNKNOWN_FIELD"),
+                        tuple("displayName", "TOO_LONG"),
+                        tuple("bio", "INVALID_CHARACTERS")));
+    verify(stored, never()).changeDisplayName(any());
+    verify(repository, never()).flush();
+  }
+
+  private static ProfilePatch patch(
+      @Nullable String displayName,
+      @Nullable String bio,
+      boolean setsDisplayName,
+      boolean setsBio) {
+    return new ProfilePatch(setsDisplayName, displayName, setsBio, bio, List.of());
   }
 
   private static Profile profile(
