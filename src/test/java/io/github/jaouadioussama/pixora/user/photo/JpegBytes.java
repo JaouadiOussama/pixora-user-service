@@ -54,8 +54,7 @@ final class JpegBytes {
 
   /** A frame header for one grey component: {@code marker} is {@code 0xC0} for a baseline JPEG. */
   static byte[] frame(int marker, int width, int height) {
-    return segment(
-        marker, bytes(8, height >> 8, height, width >> 8, width, 1, 1, 0x11, 0));
+    return segment(marker, bytes(8, height >> 8, height, width >> 8, width, 1, 1, 0x11, 0));
   }
 
   /** A scan with compressed data that holds a stuffed {@code FF}, a restart marker and a fill. */

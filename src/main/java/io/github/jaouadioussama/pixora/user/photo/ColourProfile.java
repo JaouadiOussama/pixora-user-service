@@ -6,8 +6,8 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
- * Whether a photo's colour profile can be used (ADR-0032, section 2). An unusable one is dropped, so
- * a decoder never sees it: some allocate whatever size a profile declares.
+ * Whether a photo's colour profile can be used (ADR-0032, section 2). An unusable one is dropped,
+ * so a decoder never sees it: some allocate whatever size a profile declares.
  */
 final class ColourProfile {
 
