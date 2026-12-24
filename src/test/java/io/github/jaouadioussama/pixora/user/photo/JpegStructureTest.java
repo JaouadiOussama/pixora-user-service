@@ -79,6 +79,10 @@ class JpegStructureTest {
         Named.of("stray byte", jpeg(COMMENT, bytes(0x00))),
         Named.of("stray byte between scans", concat(SOI, FRAME, scan(), COMMENT, bytes(0), EOI)),
         Named.of("length under 2", jpeg(bytes(0xFF, 0xFE, 0x00, 0x01))),
+        // Any byte may follow a scan's segment, so only the length rule refuses this one.
+        Named.of(
+            "scan with a length under 2",
+            concat(SOI, FRAME, bytes(0xFF, 0xDA, 0x00, 0x01, 0x12), EOI)),
         Named.of("length past the end", concat(SOI, bytes(0xFF, 0xFE, 0x00, 0x09, 0x01))),
         Named.of("cut off inside a length", concat(SOI, bytes(0xFF, 0xFE, 0x00))),
         Named.of("no scan", concat(SOI, FRAME, EOI)),
@@ -247,6 +251,7 @@ class JpegStructureTest {
             refusal -> {
               assertThat(refusal.status()).isEqualTo(HttpStatus.BAD_REQUEST);
               assertThat(refusal.code()).isEqualTo("PHOTO_UNSUPPORTED");
+              assertThat(refusal.detail()).isEqualTo("The file can't be used as a photo.");
             });
   }
 }

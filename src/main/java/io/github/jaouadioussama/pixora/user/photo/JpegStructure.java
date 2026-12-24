@@ -185,8 +185,6 @@ final class JpegStructure {
 
   private static ProblemException refusal() {
     return new ProblemException(
-        HttpStatus.BAD_REQUEST,
-        "PHOTO_UNSUPPORTED",
-        "The file is not a JPEG, PNG or WebP photo that can be read.");
+        HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
   }
 }
