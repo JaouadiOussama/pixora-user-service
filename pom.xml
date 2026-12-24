@@ -243,6 +243,13 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!--
+            The smallest heap the service runs with (ADR-0032), so a photo test that would exhaust it
+            fails. @{argLine} keeps the JaCoCo agent.
+          -->
+          <argLine>@{argLine} -Xmx512m</argLine>
+        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
