@@ -48,6 +48,7 @@ class WebpStructureTest {
         Named.of(
             "with metadata", webp(CANVAS, IMAGE, chunk("EXIF", bytes(1)), chunk("XMP ", bytes()))),
         Named.of("animated", webp(ANIMATED, frame(SIDE, SIDE, IMAGE))),
+        Named.of("4000 × 3000", webp(vp8x(0, 4000, 3000), image(4000, 3000))),
         Named.of("alpha flag without ALPH", webp(vp8x(ALPHA, SIDE, SIDE), IMAGE)),
         Named.of("bytes after the RIFF size", concat(webp(CANVAS, IMAGE), LOSSLESS, bytes(1, 2))),
         Named.of("no padding after the last chunk", unpadded()),
@@ -114,13 +115,16 @@ class WebpStructureTest {
   static Stream<Named<byte[]>> chunksPastTheirEnd() {
     byte[] file = webp(CANVAS, IMAGE, IGNORED);
     int riffSize = file.length - 8;
+    byte[] emptyChunk = chunk("JUNK", bytes());
     byte[] endless =
         concat("JUNK".getBytes(StandardCharsets.US_ASCII), bytes(0xFF, 0xFF, 0xFF, 0xFF));
     return Stream.of(
         Named.of("past the RIFF size", withRiffSize(file, riffSize - 4)),
         Named.of("header cut by the RIFF size", withRiffSize(file, riffSize - IGNORED.length + 4)),
-        Named.of("past the frame", framedWithout(4)),
-        Named.of("header cut by the frame", framedWithout(IGNORED.length - 4)),
+        Named.of("past the frame", framedWithoutItsLast8Bytes(chunk("JUNK", emptyChunk))),
+        Named.of(
+            "header cut by the frame",
+            framedWithoutItsLast8Bytes(chunk("JUNK", bytes(0, 0, 0, 0)))),
         Named.of("longer than any file", webp(CANVAS, IMAGE, endless)),
         Named.of("RIFF size past the file", Arrays.copyOf(file, file.length - 2)));
   }
@@ -137,6 +141,7 @@ class WebpStructureTest {
     notRiff[0] = 'X';
     byte[] notWebp = file.clone();
     notWebp[8] = 'X';
+    byte[] canvas = Arrays.copyOfRange(CANVAS, 8, CANVAS.length);
     byte[] interFrame = image(SIDE, SIDE);
     interFrame[8] |= 1;
     return Stream.of(
@@ -145,11 +150,14 @@ class WebpStructureTest {
         Named.of("not WebP", notWebp),
         Named.of("no chunk", webp()),
         Named.of("RIFF size under 4", withRiffSize(file, 0)),
-        Named.of("unknown first chunk", webp(chunk("JUNK", bytes()), IMAGE)),
-        Named.of("short VP8X", webp(chunk("VP8X", new byte[9]), IMAGE)),
-        Named.of("long VP8X", webp(chunk("VP8X", new byte[11]), IMAGE)),
+        Named.of(
+            "RIFF size that ends before the first chunk",
+            withRiffSize(Arrays.copyOf(webp(CANVAS), 20), 4)),
+        Named.of("unknown first chunk", webp(chunk("JUNK", canvas), IMAGE)),
+        Named.of("short VP8X", webp(chunk("VP8X", Arrays.copyOf(canvas, 9)), IMAGE)),
+        Named.of("long VP8X", webp(chunk("VP8X", Arrays.copyOf(canvas, 11)), IMAGE)),
         Named.of("animation flag without a frame", webp(ANIMATED, IMAGE)),
-        Named.of("short ANMF", animated(chunk("ANMF", new byte[15]))),
+        Named.of("short ANMF", animated(chunk("ANMF", bytes()))),
         Named.of("short image", webp(chunk("VP8 ", new byte[9]))),
         Named.of("image that is not a key frame", webp(CANVAS, interFrame)));
   }
@@ -166,6 +174,9 @@ class WebpStructureTest {
         Named.of("higher than the canvas", webp(CANVAS, image(SIDE, SIDE + 1))),
         Named.of("narrower than the canvas", webp(CANVAS, image(SIDE - 1, SIDE))),
         Named.of("lower than the canvas", webp(CANVAS, image(SIDE, SIDE - 1))),
+        Named.of("256 wider than the canvas", webp(CANVAS, image(SIDE + 256, SIDE))),
+        Named.of("256 higher than the canvas", webp(CANVAS, image(SIDE, SIDE + 256))),
+        Named.of("canvas 65,536 wider", webp(vp8x(0, 0x10000 + SIDE, SIDE), IMAGE)),
         Named.of("bigger than the frame", animated(frame(SIDE, SIDE, image(64, 64)))),
         Named.of("smaller than the frame", animated(frame(64, 64, IMAGE))));
   }
@@ -190,7 +201,7 @@ class WebpStructureTest {
         Named.of("declared size larger than the data", new byte[][] {huge}),
         Named.of("rejected by Java", new byte[][] {chunk("ICCP", new byte[200])}),
         Named.of(
-            "only the first one is usable or not", new byte[][] {huge, chunk("ICCP", profile)}),
+            "a usable profile after an unusable one", new byte[][] {huge, chunk("ICCP", profile)}),
         Named.of("no ICCP chunk", new byte[0][]));
   }
 
@@ -261,12 +272,14 @@ class WebpStructureTest {
     return webp(ANIMATED, frame);
   }
 
-  /** A first frame and a RIFF size that both leave out the last bytes of the frame's content. */
-  private static byte[] framedWithout(int cut) {
-    byte[] frame = frame(SIDE, SIDE, IMAGE, IGNORED);
-    frame[4] -= (byte) cut;
-    byte[] file = animated(frame);
-    return withRiffSize(file, file.length - 8 - cut);
+  /**
+   * The first frame's length leaves out the last 8 bytes of its content. The RIFF size covers them,
+   * and they read as a chunk at the top level, so only the frame's end can get the file refused.
+   */
+  private static byte[] framedWithoutItsLast8Bytes(byte[] lastChunk) {
+    byte[] frame = frame(SIDE, SIDE, IMAGE, lastChunk);
+    frame[4] -= 8;
+    return animated(frame);
   }
 
   /** A file whose last chunk has an odd length and no padding byte. */
