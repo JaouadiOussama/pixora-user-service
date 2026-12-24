@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 
 /**
  * Checks a JPEG's segments on its bytes, before any Image I/O reader gets them (ADR-0032, section
@@ -51,7 +50,7 @@ final class JpegStructure {
   /** Walks the segments and returns those of the colour profile. */
   private static List<Segment> walk(byte[] file) {
     if (file.length < 2 || byteAt(file, 0) != 0xFF || byteAt(file, 1) != SOI) {
-      throw refusal();
+      throw PhotoRefusals.unsupported();
     }
     List<Segment> profile = new ArrayList<>();
     boolean frameSeen = false;
@@ -60,7 +59,7 @@ final class JpegStructure {
     // Each turn starts where a marker must be.
     while (position < file.length) {
       if (byteAt(file, position) != 0xFF) {
-        throw refusal();
+        throw PhotoRefusals.unsupported();
       }
       while (position < file.length && byteAt(file, position) == 0xFF) {
         position++;
@@ -78,7 +77,7 @@ final class JpegStructure {
       } else if (marker == SOS && frameSeen && scans < MAX_SCANS) {
         scans++;
       } else if (!isTableOrMetadata(marker)) {
-        throw refusal();
+        throw PhotoRefusals.unsupported();
       }
       int end = endOfSegment(file, position);
       if (marker == APP2 && startsWithProfileName(file, position + 2, end)) {
@@ -87,7 +86,7 @@ final class JpegStructure {
       position = marker == SOS ? endOfCompressedData(file, end) : end;
     }
     if (scans == 0) {
-      throw refusal();
+      throw PhotoRefusals.unsupported();
     }
     return profile;
   }
@@ -109,11 +108,11 @@ final class JpegStructure {
   /** The position after a segment whose two length bytes are at {@code position}. */
   private static int endOfSegment(byte[] file, int position) {
     if (file.length - position < 2) {
-      throw refusal();
+      throw PhotoRefusals.unsupported();
     }
     int length = byteAt(file, position) << 8 | byteAt(file, position + 1);
     if (length < 2 || length > file.length - position) {
-      throw refusal();
+      throw PhotoRefusals.unsupported();
     }
     return position + length;
   }
@@ -181,10 +180,5 @@ final class JpegStructure {
 
   private static int byteAt(byte[] file, int position) {
     return file[position] & 0xFF;
-  }
-
-  static ProblemException refusal() {
-    return new ProblemException(
-        HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
   }
 }

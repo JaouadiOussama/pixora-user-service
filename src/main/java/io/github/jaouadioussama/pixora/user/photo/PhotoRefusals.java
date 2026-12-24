@@ -1,0 +1,15 @@
+package io.github.jaouadioussama.pixora.user.photo;
+
+import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import org.springframework.http.HttpStatus;
+
+/** Why a photo is refused, as the problems of the contract. */
+final class PhotoRefusals {
+
+  private PhotoRefusals() {}
+
+  static ProblemException unsupported() {
+    return new ProblemException(
+        HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
+  }
+}

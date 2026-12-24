@@ -58,7 +58,7 @@ final class WebpStructure {
       return file;
     }
     if (!hasName(file, FILE_HEADER_BYTES, "VP8X") || uint32(file, data - 4) != VP8X_BYTES) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
     int flags = file[data] & 0xFF;
     checkImage(file, chunks, (flags & ANIMATION_FLAG) != 0, size(file, data + 4));
@@ -75,11 +75,11 @@ final class WebpStructure {
     if (file.length < FILE_HEADER_BYTES + CHUNK_HEADER_BYTES
         || !hasName(file, 0, "RIFF")
         || !hasName(file, 8, "WEBP")) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
     long end = CHUNK_HEADER_BYTES + uint32(file, 4);
     if (end < FILE_HEADER_BYTES + CHUNK_HEADER_BYTES || end > file.length) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
     return (int) end;
   }
@@ -96,14 +96,14 @@ final class WebpStructure {
     while (position < to) {
       int data = position + CHUNK_HEADER_BYTES;
       if (data > to || uint32(file, position + 4) > to - data) {
-        throw JpegStructure.refusal();
+        throw PhotoRefusals.unsupported();
       }
       Chunk chunk = new Chunk(data, (int) uint32(file, position + 4));
       if (hasName(file, position, "VP8L") || hasName(file, position, "ALPH")) {
-        throw JpegStructure.refusal();
+        throw PhotoRefusals.unsupported();
       } else if (hasName(file, position, "VP8 ")) {
         if (image != null) {
-          throw JpegStructure.refusal();
+          throw PhotoRefusals.unsupported();
         }
         image = chunk;
       } else if (frame == null && hasName(file, position, "ANMF")) {
@@ -126,19 +126,19 @@ final class WebpStructure {
     if (animated) {
       Chunk frame = required(top.frame());
       if (image != null || frame.length() < FRAME_HEADER_BYTES) {
-        throw JpegStructure.refusal();
+        throw PhotoRefusals.unsupported();
       }
       image = walk(file, frame.data() + FRAME_HEADER_BYTES, frame.end()).image();
       expected = size(file, frame.data() + 6);
     }
     if (!sizeOfImage(file, required(image)).equals(expected)) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
   }
 
   private static Chunk required(@Nullable Chunk chunk) {
     if (chunk == null) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
     return chunk;
   }
@@ -146,7 +146,7 @@ final class WebpStructure {
   /** Only a key frame, the lowest bit of its tag at 0, states its size. */
   private static Size sizeOfImage(byte[] file, Chunk image) {
     if (image.length() < IMAGE_HEADER_BYTES || (file[image.data()] & 1) != 0) {
-      throw JpegStructure.refusal();
+      throw PhotoRefusals.unsupported();
     }
     // 14 bits each; the two above them ask for scaling.
     return new Size(
