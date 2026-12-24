@@ -36,7 +36,11 @@ final class WebpStructure {
   }
 
   /** The chunks of a file or of a frame that matter here; for each name, the first one. */
-  private record Chunks(@Nullable Chunk image, @Nullable Chunk frame, @Nullable Chunk profile) {}
+  private record Chunks(
+      @Nullable Chunk image,
+      @Nullable Chunk frame,
+      @Nullable Chunk profile,
+      @Nullable Chunk exif) {}
 
   private record Size(int width, int height) {}
 
@@ -70,6 +74,15 @@ final class WebpStructure {
     return copy;
   }
 
+  /**
+   * @param checked bytes that passed {@link #check}
+   * @return the content of the first {@code EXIF} chunk of the file, if it has one
+   */
+  static byte @Nullable [] exif(byte[] checked) {
+    Chunk exif = walk(checked, FILE_HEADER_BYTES, endOfRiff(checked)).exif();
+    return exif == null ? null : Arrays.copyOfRange(checked, exif.data(), exif.end());
+  }
+
   /** Where the reader stops: at the end of the size in the RIFF header. */
   private static int endOfRiff(byte[] file) {
     if (file.length < FILE_HEADER_BYTES + CHUNK_HEADER_BYTES
@@ -92,6 +105,7 @@ final class WebpStructure {
     Chunk image = null;
     Chunk frame = null;
     Chunk profile = null;
+    Chunk exif = null;
     int position = from;
     while (position < to) {
       int data = position + CHUNK_HEADER_BYTES;
@@ -110,10 +124,12 @@ final class WebpStructure {
         frame = chunk;
       } else if (profile == null && hasName(file, position, "ICCP")) {
         profile = chunk;
+      } else if (exif == null && hasName(file, position, "EXIF")) {
+        exif = chunk;
       }
       position = chunk.end() + (chunk.length() & 1); // Chunks are padded to an even length.
     }
-    return new Chunks(image, frame, profile);
+    return new Chunks(image, frame, profile, exif);
   }
 
   /**

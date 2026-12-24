@@ -12,4 +12,9 @@ final class PhotoRefusals {
     return new ProblemException(
         HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
   }
+
+  static ProblemException cropInvalid() {
+    return new ProblemException(
+        HttpStatus.BAD_REQUEST, "PHOTO_CROP_INVALID", "The square doesn't fit in the photo.");
+  }
 }

@@ -31,6 +31,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -39,6 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class CheckedPhotoTest {
 
+  private static final Crop ONE_PIXEL = new Crop(0, 0, 1);
   private static final int HUGE = 0x7FFF_FF00;
 
   static Stream<Named<byte[]>> notPhotos() {
@@ -47,7 +49,7 @@ class CheckedPhotoTest {
         Named.of("text", ascii("just some text, long enough to hold any header")),
         Named.of("GIF", concat(ascii("GIF89a"), bytes(8, 0, 8, 0, 0, 0, 0, 0x3B))),
         Named.of("PDF", ascii("%PDF-1.7\n%%EOF")),
-        Named.of("TIFF", ascii("MM\0*\0\0\0\10\0\0")),
+        Named.of("TIFF", ExifBytes.orientation(1)),
         Named.of("a cut-off JPEG", bytes(0xFF, 0xD8, 0xFF)),
         Named.of("a JPEG cut off in its frame header", concat(SOI, bytes(0xFF, 0xC0, 0, 11, 8))),
         Named.of("a cut-off PNG signature", bytes(0x89, 'P', 'N', 'G')),
@@ -58,7 +60,7 @@ class CheckedPhotoTest {
   @ParameterizedTest
   @MethodSource("notPhotos")
   void shouldRefuseWhatIsNotAJpegPngOrWebp(byte[] file) {
-    assertUnsupported(() -> CheckedPhoto.check(file));
+    assertUnsupported(() -> CheckedPhoto.check(file, ONE_PIXEL));
   }
 
   static Stream<Named<byte[]>> badStructures() {
@@ -74,7 +76,7 @@ class CheckedPhotoTest {
   @ParameterizedTest
   @MethodSource("badStructures")
   void shouldNeverGiveAReaderAFileThatFailsItsStructureCheck(byte[] file) {
-    assertUnsupported(() -> CheckedPhoto.check(file));
+    assertUnsupported(() -> CheckedPhoto.check(file, ONE_PIXEL));
   }
 
   @Test
@@ -90,7 +92,7 @@ class CheckedPhotoTest {
     byte[] file =
         webp(vp8x(PROFILE, 16, 16), chunk("ICCP", withDeclaredSize(srgbProfile(), HUGE)), image());
 
-    CheckedPhoto photo = CheckedPhoto.check(file);
+    CheckedPhoto photo = CheckedPhoto.check(file, ONE_PIXEL);
 
     assertThat(photo.bytes()).isEqualTo(WebpStructure.check(file)).isNotEqualTo(file);
     assertThat(photo.format()).isEqualTo(PhotoFormat.WEBP);
@@ -115,7 +117,7 @@ class CheckedPhotoTest {
   @ParameterizedTest
   @MethodSource("tooLarge")
   void shouldRefuseASizeOverTheLimitsFromTheHeader(byte[] file) {
-    assertUnsupported(() -> CheckedPhoto.check(file));
+    assertUnsupported(() -> CheckedPhoto.check(file, ONE_PIXEL));
   }
 
   static Stream<Named<byte[]>> largest() {
@@ -129,12 +131,13 @@ class CheckedPhotoTest {
   @ParameterizedTest
   @MethodSource("largest")
   void shouldAcceptTheLargestSizes(byte[] file) {
-    assertThat(CheckedPhoto.check(file).bytes()).isEqualTo(file);
+    assertThat(CheckedPhoto.check(file, ONE_PIXEL).bytes()).isEqualTo(file);
   }
 
   @Test
   void shouldAcceptAndReadALossyWebpOver22Megapixels() throws IOException {
-    CheckedPhoto photo = CheckedPhoto.check(resource("lossy-23-megapixels.webp"));
+    CheckedPhoto photo =
+        CheckedPhoto.check(resource("lossy-23-megapixels.webp"), new Crop(400, 0, 4_600));
 
     assertThat(photo.width()).isEqualTo(5_000);
     assertThat(photo.height()).isEqualTo(4_600);
@@ -159,7 +162,7 @@ class CheckedPhotoTest {
 
     byte[] file = webp(vp8x(PROFILE, 16, 16), chunk("ICCP", profile), image());
 
-    assertUnsupported(() -> CheckedPhoto.check(file));
+    assertUnsupported(() -> CheckedPhoto.check(file, ONE_PIXEL));
   }
 
   @Test
@@ -175,7 +178,60 @@ class CheckedPhotoTest {
 
     byte[] file = PngBytes.png(8, 8, PngBytes.chunk("zTXt", text));
 
-    assertThat(CheckedPhoto.check(file).width()).isEqualTo(8);
+    assertThat(CheckedPhoto.check(file, ONE_PIXEL).width()).isEqualTo(8);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1, 10, 0", "2, 10, 0", "3, 10, 0", "4, 10, 0"})
+  void shouldCheckTheCropAgainstTheStoredSizeWhenThePhotoIsNotTurned(int value, int x, int y) {
+    byte[] file = landscape(value);
+
+    assertThat(CheckedPhoto.check(file, new Crop(x, y, 30)).orientation()).isEqualTo(value);
+    assertCropInvalid(() -> CheckedPhoto.check(file, new Crop(y, x, 30)));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"5, 0, 10", "6, 0, 10", "7, 0, 10", "8, 0, 10"})
+  void shouldCheckTheCropAgainstTheUprightSizeWhenThePhotoIsTurned(int value, int x, int y) {
+    byte[] file = landscape(value);
+
+    CheckedPhoto photo = CheckedPhoto.check(file, new Crop(x, y, 30));
+
+    assertThat(photo.width()).isEqualTo(40);
+    assertThat(photo.height()).isEqualTo(30);
+    // This square only fits the stored size.
+    assertCropInvalid(() -> CheckedPhoto.check(file, new Crop(y, x, 30)));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0, 0, 30", "10, 0, 30", "39, 29, 1"})
+  void shouldAcceptACropUpToTheEdge(long x, long y, long size) {
+    assertThat(CheckedPhoto.check(PngBytes.png(40, 30), new Crop(x, y, size))).isNotNull();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "11, 0, 30",
+    "0, 1, 30",
+    "0, 0, 31",
+    "40, 0, 1",
+    "-1, 0, 1",
+    "0, -1, 1",
+    "0, 0, 0",
+    "0, 0, -1",
+    "4294967296, 0, 1",
+    "0, 4294967296, 1",
+    "0, 0, 4294967297",
+    "9223372036854775807, 0, 1",
+    "0, 9223372036854775807, 1",
+    "1, 1, 9223372036854775807"
+  })
+  void shouldRefuseACropThatDoesNotFit(long x, long y, long size) {
+    assertCropInvalid(() -> CheckedPhoto.check(PngBytes.png(40, 30), new Crop(x, y, size)));
+  }
+
+  private static byte[] landscape(int orientation) {
+    return PngBytes.png(40, 30, PngBytes.chunk("eXIf", ExifBytes.orientation(orientation)));
   }
 
   private static byte[] jpeg(int frameMarker, int width, int height) {
@@ -198,6 +254,10 @@ class CheckedPhotoTest {
 
   private static void assertUnsupported(ThrowingCallable check) {
     assertRefused(check, "PHOTO_UNSUPPORTED");
+  }
+
+  private static void assertCropInvalid(ThrowingCallable check) {
+    assertRefused(check, "PHOTO_CROP_INVALID");
   }
 
   private static void assertRefused(ThrowingCallable check, String code) {
