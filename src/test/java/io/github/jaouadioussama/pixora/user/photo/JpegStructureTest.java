@@ -110,6 +110,40 @@ class JpegStructureTest {
     assertRefused(concat(SOI, frame(0xC2, 8, 8), repeat(scan(), 101), EOI));
   }
 
+  /** {@code DHT} and {@code DQT}. */
+  @ParameterizedTest
+  @ValueSource(ints = {0xC4, 0xDB})
+  void shouldPassWhenThereAre100TableSegmentsBeforeTheFirstScan(int marker) {
+    byte[] file = jpeg(repeat(segment(marker, bytes()), 100));
+
+    assertThat(JpegStructure.check(file)).isSameAs(file);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0xC4, 0xDB})
+  void shouldRefuseWhenThereAre101TableSegmentsBeforeTheFirstScan(int marker) {
+    byte[] table = segment(marker, bytes());
+
+    // Those before and after the frame header count together.
+    assertRefused(concat(SOI, repeat(table, 50), FRAME, repeat(table, 51), scan(), EOI));
+  }
+
+  @Test
+  void shouldCountEachKindOfTableOnItsOwn() {
+    byte[] file = jpeg(repeat(segment(0xC4, bytes()), 100), repeat(segment(0xDB, bytes()), 100));
+
+    assertThat(JpegStructure.check(file)).isSameAs(file);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0xC4, 0xDB})
+  void shouldNotCountTheTableSegmentsAfterTheFirstScan(int marker) {
+    byte[] tables = repeat(segment(marker, bytes()), 101);
+    byte[] file = concat(SOI, FRAME, scan(), tables, scan(), EOI);
+
+    assertThat(JpegStructure.check(file)).isSameAs(file);
+  }
+
   @Test
   void shouldNotCountTheBytesAfterTheEndOfTheImage() {
     byte[] video = repeat(scan(), 200);

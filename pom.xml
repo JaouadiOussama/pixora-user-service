@@ -254,6 +254,12 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- For the test that runs the photo readers inside the jar. -->
+            <packaged.jar>${project.build.directory}/${project.build.finalName}.jar</packaged.jar>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
 
       <plugin>
