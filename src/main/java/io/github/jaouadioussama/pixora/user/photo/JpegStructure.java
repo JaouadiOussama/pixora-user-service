@@ -183,7 +183,7 @@ final class JpegStructure {
     return file[position] & 0xFF;
   }
 
-  private static ProblemException refusal() {
+  static ProblemException refusal() {
     return new ProblemException(
         HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
   }
