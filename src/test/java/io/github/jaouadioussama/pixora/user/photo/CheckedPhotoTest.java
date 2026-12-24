@@ -78,6 +78,14 @@ class CheckedPhotoTest {
   }
 
   @Test
+  void shouldRefuseAJpegFullOfEmptyTablesBeforeAReaderGetsIt() {
+    // The reader would allocate a full table for each one, and run out of memory.
+    byte[] tables = JpegBytes.repeat(JpegBytes.segment(0xC4, bytes()), 10_000);
+
+    assertUnsupported(() -> CheckedPhoto.check(JpegBytes.jpeg(tables)));
+  }
+
+  @Test
   void shouldGiveTheReaderTheCheckedBytes() {
     byte[] file =
         webp(vp8x(PROFILE, 16, 16), chunk("ICCP", withDeclaredSize(srgbProfile(), HUGE)), image());
@@ -97,7 +105,11 @@ class CheckedPhotoTest {
         Named.of("49,000,000 x 1 PNG", PngBytes.png(49_000_000, 1)),
         Named.of("PNG 65,536 wide", PngBytes.png(65_536, 1)),
         Named.of("PNG 65,536 high", PngBytes.png(1, 65_536)),
-        Named.of("PNG without pixels", PngBytes.png(0, 8)));
+        // The product overflows an int.
+        Named.of("PNG of 65,535 x 65,535", PngBytes.png(65_535, 65_535)),
+        // The JPEG reader reports a side of 0. The PNG reader throws on its own.
+        Named.of("JPEG 0 wide", jpeg(0xC0, 0, 8)),
+        Named.of("JPEG 0 high", jpeg(0xC0, 8, 0)));
   }
 
   @ParameterizedTest
@@ -124,7 +136,8 @@ class CheckedPhotoTest {
   void shouldAcceptAndReadALossyWebpOver22Megapixels() throws IOException {
     CheckedPhoto photo = CheckedPhoto.check(resource("lossy-23-megapixels.webp"));
 
-    assertThat((long) photo.width() * photo.height()).isEqualTo(23_000_000);
+    assertThat(photo.width()).isEqualTo(5_000);
+    assertThat(photo.height()).isEqualTo(4_600);
     // The next step reads it with the same reader and stream.
     ImageReader reader = photo.format().reader(photo.bytes());
     try {

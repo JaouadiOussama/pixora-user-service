@@ -9,14 +9,23 @@ import java.util.List;
 
 /**
  * Checks a JPEG's segments on its bytes, before any Image I/O reader gets them (ADR-0032, section
- * 1). What passes is baseline, extended or progressive, holds only the usual segments and has at
- * most 100 scans up to the end of the image. Bytes after that end, such as the video of a motion
- * photo, are not looked at.
+ * 1). What passes is baseline, extended or progressive, holds only the usual segments, has at most
+ * 100 {@code DHT} and 100 {@code DQT} segments before its first scan and at most 100 scans up to
+ * the end of the image. Bytes after that end, such as the video of a motion photo, are not looked
+ * at.
  */
 final class JpegStructure {
 
   private static final int MAX_SCANS = 100;
 
+  /**
+   * The most {@code DHT}, and the most {@code DQT}, before the first scan. A reader allocates full
+   * tables for each of these segments, even an empty one.
+   */
+  private static final int MAX_TABLE_SEGMENTS = 100;
+
+  private static final int DHT = 0xC4;
+  private static final int DQT = 0xDB;
   private static final int SOI = 0xD8;
   private static final int EOI = 0xD9;
   private static final int SOS = 0xDA;
@@ -55,6 +64,8 @@ final class JpegStructure {
     List<Segment> profile = new ArrayList<>();
     boolean frameSeen = false;
     int scans = 0;
+    int huffmanTables = 0;
+    int quantizationTables = 0;
     int position = 2;
     // Each turn starts where a marker must be.
     while (position < file.length) {
@@ -79,6 +90,11 @@ final class JpegStructure {
       } else if (!isTableOrMetadata(marker)) {
         throw PhotoRefusals.unsupported();
       }
+      if (scans == 0
+          && (marker == DHT && ++huffmanTables > MAX_TABLE_SEGMENTS
+              || marker == DQT && ++quantizationTables > MAX_TABLE_SEGMENTS)) {
+        throw PhotoRefusals.unsupported();
+      }
       int end = endOfSegment(file, position);
       if (marker == APP2 && startsWithProfileName(file, position + 2, end)) {
         profile.add(new Segment(start, end, scans > 0));
@@ -100,8 +116,8 @@ final class JpegStructure {
   private static boolean isTableOrMetadata(int marker) {
     return (marker >= 0xE0 && marker <= 0xEF)
         || marker == 0xFE
-        || marker == 0xDB
-        || marker == 0xC4
+        || marker == DQT
+        || marker == DHT
         || marker == 0xDD;
   }
 
