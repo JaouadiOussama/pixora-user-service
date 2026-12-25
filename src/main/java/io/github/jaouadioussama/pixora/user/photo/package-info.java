@@ -1,6 +1,6 @@
 /**
- * Profile photos: for now, the upload requests, their object storage and its cleanup, and the
- * checks on a photo before it is decoded.
+ * Profile photos: for now, the upload requests, their object storage and its cleanup, the checks on
+ * a photo before it is decoded, and the two JPEGs made from it.
  */
 @NullMarked
 package io.github.jaouadioussama.pixora.user.photo;

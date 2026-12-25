@@ -1,5 +1,6 @@
 package io.github.jaouadioussama.pixora.user.photo;
 
+import java.awt.Rectangle;
 import java.io.IOException;
 import javax.imageio.ImageReader;
 
@@ -10,9 +11,11 @@ import javax.imageio.ImageReader;
  * @param width the width as stored, before the orientation is applied
  * @param height the height as stored
  * @param orientation the EXIF orientation, 1 to 8
+ * @param crop the square to keep, in pixels of the upright photo; it fits inside it
  */
 @SuppressWarnings("ArrayRecordComponent") // never compared
-record CheckedPhoto(byte[] bytes, PhotoFormat format, int width, int height, int orientation) {
+record CheckedPhoto(
+    byte[] bytes, PhotoFormat format, int width, int height, int orientation, Crop crop) {
 
   private static final long MAX_PIXELS = 50_000_000;
 
@@ -40,7 +43,28 @@ record CheckedPhoto(byte[] bytes, PhotoFormat format, int width, int height, int
     if (!crop.fits(turned ? size.height() : size.width(), turned ? size.width() : size.height())) {
       throw PhotoRefusals.cropInvalid();
     }
-    return new CheckedPhoto(bytes, format, size.width(), size.height(), orientation);
+    return new CheckedPhoto(bytes, format, size.width(), size.height(), orientation, crop);
+  }
+
+  /** The framed square in pixels as stored, before the orientation is applied. */
+  Rectangle storedCrop() {
+    // The crop fits the photo, so every number here fits an int.
+    int x = Math.toIntExact(crop.x());
+    int y = Math.toIntExact(crop.y());
+    int side = Math.toIntExact(crop.size());
+    // The same square, measured from the right and the bottom of the stored photo.
+    int right = width - side;
+    int bottom = height - side;
+    return switch (orientation) {
+      case 2 -> new Rectangle(right - x, y, side, side);
+      case 3 -> new Rectangle(right - x, bottom - y, side, side);
+      case 4 -> new Rectangle(x, bottom - y, side, side);
+      case 5 -> new Rectangle(y, x, side, side);
+      case 6 -> new Rectangle(y, bottom - x, side, side);
+      case 7 -> new Rectangle(right - y, bottom - x, side, side);
+      case 8 -> new Rectangle(right - y, x, side, side);
+      default -> new Rectangle(x, y, side, side);
+    };
   }
 
   private static Size sizeInHeader(PhotoFormat format, byte[] bytes) {
