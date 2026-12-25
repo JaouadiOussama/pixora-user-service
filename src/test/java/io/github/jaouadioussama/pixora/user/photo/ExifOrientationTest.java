@@ -86,7 +86,7 @@ class ExifOrientationTest {
         Named.of("no orientation tag", tiff(entry(0x0100, SHORT, 1, 6 << 16))),
         Named.of("orientation 0", orientation(0)),
         Named.of("orientation 9", orientation(9)),
-        Named.of("a long instead of a short", tiff(entry(ORIENTATION, 4, 1, 6))));
+        Named.of("a long instead of a short", tiff(entry(ORIENTATION, 4, 1, 6 << 16))));
   }
 
   @ParameterizedTest
