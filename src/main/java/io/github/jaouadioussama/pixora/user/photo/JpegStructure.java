@@ -9,10 +9,10 @@ import java.util.List;
 
 /**
  * Checks a JPEG's segments on its bytes, before any Image I/O reader gets them (ADR-0032, section
- * 1). What passes is baseline, extended or progressive, holds only the usual segments, has at most
- * 100 {@code DHT} and 100 {@code DQT} segments before its first scan and at most 100 scans up to
- * the end of the image. Bytes after that end, such as the video of a motion photo, are not looked
- * at.
+ * 1, as amended by ADR-0036). What passes is baseline, extended or progressive, holds only the
+ * usual segments, has at most 100 {@code DHT} and 100 {@code DQT} segments before its first scan,
+ * and at most 100 scans and 1,000 {@code APP1} and {@code APP2} segments up to the end of the
+ * image. Bytes after that end, such as the video of a motion photo, are not looked at.
  */
 final class JpegStructure {
 
@@ -24,11 +24,18 @@ final class JpegStructure {
    */
   private static final int MAX_TABLE_SEGMENTS = 100;
 
+  /**
+   * The most {@code APP1} and {@code APP2} segments, both kinds together. The native decoder walks
+   * the list of those it has kept to add each new one.
+   */
+  private static final int MAX_APP1_AND_APP2_SEGMENTS = 1_000;
+
   private static final int DHT = 0xC4;
   private static final int DQT = 0xDB;
   private static final int SOI = 0xD8;
   private static final int EOI = 0xD9;
   private static final int SOS = 0xDA;
+  private static final int APP1 = 0xE1;
   private static final int APP2 = 0xE2;
 
   private static final byte[] PROFILE_NAME = "ICC_PROFILE".getBytes(StandardCharsets.US_ASCII);
@@ -66,6 +73,7 @@ final class JpegStructure {
     int scans = 0;
     int huffmanTables = 0;
     int quantizationTables = 0;
+    int app1AndApp2 = 0;
     int position = 2;
     // Each turn starts where a marker must be.
     while (position < file.length) {
@@ -93,6 +101,9 @@ final class JpegStructure {
       if (scans == 0
           && (marker == DHT && ++huffmanTables > MAX_TABLE_SEGMENTS
               || marker == DQT && ++quantizationTables > MAX_TABLE_SEGMENTS)) {
+        throw PhotoRefusals.unsupported();
+      }
+      if ((marker == APP1 || marker == APP2) && ++app1AndApp2 > MAX_APP1_AND_APP2_SEGMENTS) {
         throw PhotoRefusals.unsupported();
       }
       int end = endOfSegment(file, position);

@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
@@ -142,6 +143,33 @@ class JpegStructureTest {
     byte[] file = concat(SOI, FRAME, scan(), tables, scan(), EOI);
 
     assertThat(JpegStructure.check(file)).isSameAs(file);
+  }
+
+  @Test
+  void shouldPassWhenThereAre1000App1AndApp2Segments() {
+    // The one after the end of the image does not count.
+    byte[] file = concat(withApp1AndApp2(500, 500), segment(0xE1, bytes()));
+
+    assertThat(JpegStructure.check(file)).isSameAs(file);
+  }
+
+  /** Neither kind, and neither side of the first scan, has more than 1,000 on its own. */
+  @ParameterizedTest
+  @CsvSource({"501, 500", "500, 501", "1001, 0", "0, 1001"})
+  void shouldRefuseWhenThereAre1001App1AndApp2Segments(int beforeTheScan, int afterIt) {
+    assertRefused(withApp1AndApp2(beforeTheScan, afterIt));
+  }
+
+  /** Empty {@code APP1} and {@code APP2} segments in turn, so none holds EXIF. */
+  private static byte[] withApp1AndApp2(int beforeTheScan, int afterIt) {
+    return concat(
+        SOI, app1AndApp2(beforeTheScan), FRAME, scan(), app1AndApp2(afterIt), scan(), EOI);
+  }
+
+  private static byte[] app1AndApp2(int count) {
+    byte[][] segments = new byte[count][];
+    Arrays.setAll(segments, i -> segment(i % 2 == 0 ? 0xE1 : 0xE2, bytes()));
+    return concat(segments);
   }
 
   @Test

@@ -55,6 +55,21 @@ class ExifOrientationTest {
   }
 
   @Test
+  void shouldReadTheFirstExifBlockOnly() {
+    byte[] first = orientation(3);
+    byte[] second = orientation(6);
+    byte[] jpeg = JpegBytes.jpeg(app1(first), app1(second));
+    byte[] png = PngBytes.png(8, 8, PngBytes.chunk("eXIf", first), PngBytes.chunk("eXIf", second));
+    byte[] webp =
+        WebpBytes.webp(
+            WebpBytes.image(), WebpBytes.chunk("EXIF", first), WebpBytes.chunk("EXIF", second));
+
+    assertThat(ExifOrientation.of(JPEG, jpeg)).isEqualTo(3);
+    assertThat(ExifOrientation.of(PNG, png)).isEqualTo(3);
+    assertThat(ExifOrientation.of(WEBP, webp)).isEqualTo(3);
+  }
+
+  @Test
   void shouldBeUprightWithoutAnExifBlock() {
     assertThat(ExifOrientation.of(JPEG, JpegBytes.photo(false))).isEqualTo(1);
     assertThat(ExifOrientation.of(PNG, PngBytes.png(8, 8))).isEqualTo(1);
@@ -80,6 +95,24 @@ class ExifOrientationTest {
     assertThat(ExifOrientation.of(PNG, ExifBytes.png(tiff))).isEqualTo(1);
     assertThat(ExifOrientation.of(WEBP, ExifBytes.webp(tiff))).isEqualTo(1);
     assertThat(ExifOrientation.of(JPEG, ExifBytes.jpeg(tiff))).isEqualTo(1);
+  }
+
+  /** Both say 3 in the first directory, and 6 in a second one. */
+  static Stream<Named<byte[]>> secondDirectories() {
+    byte[] first = entry(ORIENTATION, SHORT, 1, 3 << 16);
+    byte[] second =
+        concat(bytes(0, 1), entry(ORIENTATION, SHORT, 1, 6 << 16), new byte[4]); // one entry
+    return Stream.of(
+        Named.of(
+            "the next one, for the thumbnail",
+            concat(bytes('M', 'M', 0, 42, 0, 0, 0, 8, 0, 1), first, bytes(0, 0, 0, 26), second)),
+        Named.of("the EXIF one", concat(tiff(first, entry(0x8769, 4, 1, 38)), second)));
+  }
+
+  @ParameterizedTest
+  @MethodSource("secondDirectories")
+  void shouldReadTheFirstDirectoryOnly(byte[] tiff) {
+    assertThat(ExifOrientation.of(PNG, ExifBytes.png(tiff))).isEqualTo(3);
   }
 
   @Test

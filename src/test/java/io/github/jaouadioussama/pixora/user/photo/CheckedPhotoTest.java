@@ -84,7 +84,7 @@ class CheckedPhotoTest {
     // The reader would allocate a full table for each one, and run out of memory.
     byte[] tables = JpegBytes.repeat(JpegBytes.segment(0xC4, bytes()), 10_000);
 
-    assertUnsupported(() -> CheckedPhoto.check(JpegBytes.jpeg(tables)));
+    assertUnsupported(() -> CheckedPhoto.check(JpegBytes.jpeg(tables), ONE_PIXEL));
   }
 
   @Test
