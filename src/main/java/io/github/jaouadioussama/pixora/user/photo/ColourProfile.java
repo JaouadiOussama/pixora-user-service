@@ -4,6 +4,7 @@ import java.awt.color.CMMException;
 import java.awt.color.ICC_Profile;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Whether a photo's colour profile can be used (ADR-0032, section 2). An unusable one is dropped,
@@ -12,7 +13,7 @@ import java.util.Arrays;
 final class ColourProfile {
 
   private static final int HEADER_BYTES = 128;
-  private static final int MAX_BYTES = 1024 * 1024;
+  static final int MAX_BYTES = 1024 * 1024;
 
   private ColourProfile() {}
 
@@ -20,18 +21,25 @@ final class ColourProfile {
    * @param data the bytes of the profile that are really there
    */
   static boolean isUsable(byte[] data) {
+    return usable(data) != null;
+  }
+
+  /**
+   * @param data the bytes of the profile that are really there
+   * @return the profile, or {@code null} if it can't be used
+   */
+  static @Nullable ICC_Profile usable(byte[] data) {
     if (data.length < HEADER_BYTES) {
-      return false;
+      return null;
     }
     int declaredSize = ByteBuffer.wrap(data).getInt();
     if (declaredSize < HEADER_BYTES || declaredSize > MAX_BYTES || declaredSize > data.length) {
-      return false;
+      return null;
     }
     try {
-      ICC_Profile.getInstance(Arrays.copyOf(data, declaredSize));
-      return true;
+      return ICC_Profile.getInstance(Arrays.copyOf(data, declaredSize));
     } catch (IllegalArgumentException | CMMException e) {
-      return false;
+      return null;
     }
   }
 }
