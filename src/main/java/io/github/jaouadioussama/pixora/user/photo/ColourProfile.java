@@ -24,10 +24,7 @@ final class ColourProfile {
     return usable(data) != null;
   }
 
-  /**
-   * @param data the bytes of the profile that are really there
-   * @return the profile, or {@code null} if it can't be used
-   */
+  /** The profile in these bytes, or {@code null} if it can't be used. */
   static @Nullable ICC_Profile usable(byte[] data) {
     if (data.length < HEADER_BYTES) {
       return null;

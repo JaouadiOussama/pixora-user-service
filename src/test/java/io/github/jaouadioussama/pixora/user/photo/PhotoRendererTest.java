@@ -3,12 +3,15 @@ package io.github.jaouadioussama.pixora.user.photo;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.bytes;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.concat;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.insertAfterStart;
+import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.repeat;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.segment;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.srgbProfile;
 import static io.github.jaouadioussama.pixora.user.photo.JpegBytes.withDeclaredSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.photo.PhotoRenderer.ProfileJpegs;
@@ -16,16 +19,13 @@ import java.awt.Color;
 import java.awt.color.ColorSpace;
 import java.awt.color.ICC_Profile;
 import java.awt.image.BufferedImage;
-import java.awt.image.ComponentColorModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferByte;
-import java.awt.image.IndexColorModel;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.function.IntBinaryOperator;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.DeflaterOutputStream;
 import javax.imageio.IIOImage;
@@ -64,7 +63,7 @@ class PhotoRendererTest {
   private static final int LARGEST_SIDE = 7_071;
 
   @Test
-  void shouldKeepExactlyTheRequestedSquare() {
+  void shouldKeepExactlyTheRequestedSquare() throws IOException {
     byte[] file = png(image(300, 200, (x, y) -> quadrants(x - 100, y - 40, 80)));
 
     ProfileJpegs jpegs = render(file, new Crop(100, 40, 80));
@@ -75,7 +74,7 @@ class PhotoRendererTest {
 
   @ParameterizedTest
   @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8})
-  void shouldTurnThePhotoUprightAndDropItsMetadata(int orientation) {
+  void shouldTurnThePhotoUprightAndDropItsMetadata(int orientation) throws IOException {
     // Upright it is 64 x 96, with the square away from every edge and from the middle.
     BufferedImage upright = image(64, 96, (x, y) -> quadrants(x - 4, y - 40, 48));
     byte[] exif =
@@ -108,91 +107,99 @@ class PhotoRendererTest {
     byte[] large =
         Files.readAllBytes(Path.of("src/test/resources/photos/lossy-23-megapixels.webp"));
     return Stream.of(
-        Arguments.of(Named.of("WebP", WebpBytes.webp(WebpBytes.image())), 16),
-        Arguments.of(Named.of("WebP over 22 megapixels", large), 4_600),
+        arguments(named("WebP", WebpBytes.webp(WebpBytes.image())), 16, 0xC71D1E),
+        arguments(named("WebP over 22 megapixels", large), 4_600, 0xC71D1E),
         // Red: no cyan, all magenta and yellow. Adobe stores CMYK inverted.
-        Arguments.of(Named.of("CMYK JPEG", cmykJpeg(64, false)), 64),
-        Arguments.of(Named.of("CMYK JPEG with a print profile over 1 MB", printCmyk), 64),
+        arguments(named("CMYK JPEG", cmykJpeg(64, false)), 64, RED),
+        arguments(named("CMYK JPEG with a print profile over 1 MB", printCmyk), 64, RED),
         // The largest files, in the service's heap.
-        Arguments.of(
-            Named.of("50 MP progressive CMYK JPEG", cmykJpeg(LARGEST_SIDE, true)), LARGEST_SIDE),
-        Arguments.of(Named.of("50 MP lossy WebP", greyWebp(LARGEST_SIDE)), LARGEST_SIDE));
+        arguments(
+            named("50 MP progressive CMYK JPEG", cmykJpeg(LARGEST_SIDE, true)), LARGEST_SIDE, RED),
+        arguments(named("50 MP lossy WebP", greyWebp(LARGEST_SIDE)), LARGEST_SIDE, 0x848484));
   }
 
   @ParameterizedTest
   @MethodSource("photos")
-  void shouldMakeBothSizes(byte[] file, int side) {
+  void shouldMakeBothSizes(byte[] file, int side, int colour) throws IOException {
     ProfileJpegs jpegs = render(file, new Crop(0, 0, side));
 
-    assertThat(decode(jpegs.large()).getWidth()).isEqualTo(400);
-    assertThat(decode(jpegs.large()).getHeight()).isEqualTo(400);
-    assertThat(decode(jpegs.small()).getWidth()).isEqualTo(128);
-    assertThat(decode(jpegs.small()).getHeight()).isEqualTo(128);
+    for (byte[] jpeg : List.of(jpegs.large(), jpegs.small())) {
+      int width = decode(jpeg).getWidth();
+      assertThat(width).isEqualTo(jpeg == jpegs.large() ? 400 : 128);
+      assertThat(decode(jpeg).getHeight()).isEqualTo(width);
+      assertColour(jpeg, width / 2, width / 2, colour);
+    }
   }
 
-  static Stream<Arguments> transparentPngs() {
-    IndexColorModel palette =
-        new IndexColorModel(8, 2, new byte[2], new byte[2], new byte[2], 0); // entry 0 is clear
-    BufferedImage half = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
-    half.setRGB(0, 0, 8, 8, IntStream.range(0, 64).map(i -> 0x80000000).toArray(), 0, 8);
+  static Stream<Arguments> transparentPngs() throws IOException {
+    byte[] clearPalette =
+        greyPng(
+            8,
+            3,
+            bytes(0, 0, 0, 0, 0, 0, 0, 0),
+            iccp(greyProfile(), 0),
+            PngBytes.chunk("PLTE", bytes(0, 0, 0)),
+            PngBytes.chunk("tRNS", bytes(0)));
+    BufferedImage clear = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+    byte[] halfClear = greyPng(8, 4, repeat(bytes(0, 128), 8));
     return Stream.of(
-        Arguments.of(Named.of("clear", png(new BufferedImage(8, 8, half.getType()))), WHITE),
-        Arguments.of(Named.of("half clear black", png(half)), 0x7F7F7F),
-        Arguments.of(
-            Named.of(
-                "palette", png(new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_INDEXED, palette))),
-            WHITE),
-        Arguments.of(Named.of("clear grey", greyAlphaPng(0, 0)), WHITE));
+        arguments(named("clear", png(clear)), WHITE),
+        arguments(named("half clear black", halfClear), 0x7F7F7F),
+        arguments(named("grey palette with a grey profile", clearPalette), WHITE));
   }
 
   @ParameterizedTest
   @MethodSource("transparentPngs")
-  void shouldPutTransparencyOnWhite(byte[] file, int expected) {
+  void shouldPutTransparencyOnWhite(byte[] file, int expected) throws IOException {
     assertColour(render(file, new Crop(0, 0, 8)).large(), 200, 200, expected);
   }
 
-  static Stream<Named<byte[]>> greys() {
-    BufferedImage eightBit = new BufferedImage(8, 8, BufferedImage.TYPE_BYTE_GRAY);
-    BufferedImage sixteenBit = new BufferedImage(8, 8, BufferedImage.TYPE_USHORT_GRAY);
-    for (int i = 0; i < 64; i++) {
-      eightBit.getRaster().setSample(i % 8, i / 8, 0, 128);
-      sixteenBit.getRaster().setSample(i % 8, i / 8, 0, 0x8000); // half, low byte 0
-    }
+  static Stream<Arguments> greys() throws IOException {
+    byte[] png = greyPng(8, 0, repeat(bytes(128), 8));
+    byte[] jpeg = jpeg(decode(png));
+    byte[] sixteenBits = greyPng(16, 0, repeat(bytes(0x80, 0), 8));
+    byte[] profiled = insertAfterStart(jpeg, JpegBytes.iccSegment(1, 1, greyProfile()));
+    // 4 bits a pixel, all 8 of 15: a level of 136, which Java reads as a palette.
+    byte[] pixels = bytes(0x88, 0x88, 0x88, 0x88);
+    byte[] grey = iccp(greyProfile(), 0);
+    byte[] rgb = iccp(ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData(), 0);
+    // Without a profile the level stays: Java would take it as linear light, which gives 188.
     return Stream.of(
-        Named.of("grey JPEG", jpeg(eightBit)),
-        Named.of("grey PNG", png(eightBit)),
-        Named.of("16-bit grey PNG", png(sixteenBit)),
-        Named.of("grey PNG with alpha", greyAlphaPng(128, 255)));
+        arguments(named("JPEG", jpeg), 0x808080),
+        arguments(named("PNG", png), 0x808080),
+        arguments(named("16-bit PNG", sixteenBits), 0x808080),
+        arguments(named("JPEG with a grey profile", profiled), 0x929292),
+        arguments(named("4-bit PNG with a grey profile", greyPng(4, 0, pixels, grey)), 0x9A9A9A),
+        arguments(named("4-bit PNG with an RGB profile", greyPng(4, 0, pixels, rgb)), 0xC1C1C1));
   }
 
   @ParameterizedTest
   @MethodSource("greys")
-  void shouldKeepTheLevelOfAGreyPhoto(byte[] file) {
-    // Java takes grey without a profile as linear light, which would give 188.
-    assertColour(render(file, new Crop(0, 0, 8)).large(), 200, 200, 0x808080);
+  void shouldGiveAGreyPhotoItsLevel(byte[] file, int expected) throws IOException {
+    assertColour(render(file, new Crop(0, 0, 8)).large(), 200, 200, expected);
   }
 
-  static Stream<Arguments> pngProfiles() {
+  static Stream<Arguments> pngProfiles() throws IOException {
     // In linear light, 128 is sRGB 188.
     byte[] linear = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).getData();
     byte[] overstated = withDeclaredSize(linear, linear.length + 1);
     return Stream.of(
-        Arguments.of(Named.of("usable", iccp(linear, 0)), 0xBCBCBC),
-        Arguments.of(Named.of("declaring too much", iccp(overstated, 0)), 0x808080),
+        arguments(named("usable", iccp(linear, 0)), 0xBCBCBC),
+        arguments(named("declaring too much", iccp(overstated, 0)), 0x808080),
         // Read whole, this would exhaust the heap.
-        Arguments.of(Named.of("inflating past the heap", iccp(linear, 600)), 0x808080));
+        arguments(named("inflating past the heap", iccp(linear, 600)), 0x808080));
   }
 
   @ParameterizedTest
   @MethodSource("pngProfiles")
-  void shouldApplyAPngProfileOnlyWhenItIsUsable(byte[] chunk, int expected) {
+  void shouldApplyAPngProfileOnlyWhenItIsUsable(byte[] chunk, int expected) throws IOException {
     byte[] file = withChunk(png(image(8, 8, (x, y) -> 0x808080)), chunk);
 
     assertColour(render(file, new Crop(0, 0, 8)).large(), 200, 200, expected);
   }
 
   @Test
-  void shouldScaleASmallSquareUp() {
+  void shouldScaleASmallSquareUp() throws IOException {
     ProfileJpegs jpegs = render(png(image(9, 9, (x, y) -> BLUE)), new Crop(4, 4, 1));
 
     assertColour(jpegs.large(), 0, 0, BLUE);
@@ -200,7 +207,7 @@ class PhotoRendererTest {
   }
 
   @Test
-  void shouldAverageAFinePatternWhenScalingDown() {
+  void shouldAverageAFinePatternWhenScalingDown() throws IOException {
     byte[] file = png(image(1_100, 1_100, (x, y) -> x % 2 == 0 ? 0 : WHITE));
 
     BufferedImage small = decode(render(file, new Crop(0, 0, 1_100)).small());
@@ -210,23 +217,25 @@ class PhotoRendererTest {
     }
   }
 
-  static Stream<Named<byte[]>> damaged() {
+  static Stream<Named<byte[]>> damaged() throws IOException {
     Random random = new Random(1);
     BufferedImage noise = image(64, 64, (x, y) -> random.nextInt(0x1000000));
     byte[] jpeg = jpeg(noise);
     int data = indexOf(jpeg, bytes(0xFF, 0xDA)) + 14;
     byte[] png = png(noise);
-    byte[] allOnes = JpegBytes.repeat(bytes(0xFF, 0x00), 2_000);
+    byte[] allOnes = repeat(bytes(0xFF, 0x00), 2_000);
+    byte[] palette = png(new BufferedImage(16, 16, BufferedImage.TYPE_BYTE_INDEXED));
     return Stream.of(
-        Named.of("a cut-off JPEG", Arrays.copyOf(jpeg, (data + jpeg.length) / 2)),
-        Named.of("a corrupt JPEG", concat(Arrays.copyOf(jpeg, data), allOnes, JpegBytes.EOI)),
-        Named.of("a cut-off PNG", Arrays.copyOf(png, png.length / 2)),
+        named("a cut-off JPEG", Arrays.copyOf(jpeg, (data + jpeg.length) / 2)),
+        named("a corrupt JPEG", concat(Arrays.copyOf(jpeg, data), allOnes, JpegBytes.EOI)),
+        named("a cut-off PNG", Arrays.copyOf(png, png.length / 2)),
         // The header is right, the data stops after it.
-        Named.of("a cut-off WebP", WebpBytes.webp(WebpBytes.image(16, 16))),
-        Named.of("a JPEG with an empty DQT", insertAfterStart(jpeg, segment(0xDB, bytes()))),
-        Named.of("a huge image in a tiny file", WebpBytes.webp(WebpBytes.image(5_000, 5_000))),
+        named("a cut-off WebP", WebpBytes.webp(WebpBytes.image(16, 16))),
+        named("a JPEG with an empty DQT", insertAfterStart(jpeg, segment(0xDB, bytes()))),
+        named("a huge image in a tiny file", WebpBytes.webp(WebpBytes.image(5_000, 5_000))),
         // Java loads a profile without tags, but can't convert with it.
-        Named.of("a PNG profile that can't convert", withChunk(png, iccp(withoutTags(), 0))));
+        named("a PNG profile that can't convert", withChunk(png, iccp(withoutTags(), 0))),
+        named("a colour palette with a grey profile", withChunk(palette, iccp(greyProfile(), 0))));
   }
 
   @ParameterizedTest
@@ -252,7 +261,7 @@ class PhotoRendererTest {
   }
 
   /** Red, green, blue and white quarters that reach the edges, so that no black border shows. */
-  private static void assertQuadrants(byte[] jpeg, int side, int near) {
+  private static void assertQuadrants(byte[] jpeg, int side, int near) throws IOException {
     int far = side - 1 - near;
     assertThat(decode(jpeg).getWidth()).isEqualTo(side);
     assertColour(jpeg, near, near, RED);
@@ -261,7 +270,7 @@ class PhotoRendererTest {
     assertColour(jpeg, far, far, WHITE);
   }
 
-  private static void assertColour(byte[] jpeg, int x, int y, int expected) {
+  private static void assertColour(byte[] jpeg, int x, int y, int expected) throws IOException {
     int actual = decode(jpeg).getRGB(x, y);
     for (int shift = 0; shift <= 16; shift += 8) {
       assertThat(actual >> shift & 0xFF).isCloseTo(expected >> shift & 0xFF, within(6));
@@ -302,22 +311,18 @@ class PhotoRendererTest {
         });
   }
 
-  private static byte[] png(BufferedImage image) {
+  private static byte[] png(BufferedImage image) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    try {
-      ImageIO.write(image, "png", out);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
+    ImageIO.write(image, "png", out);
     return out.toByteArray();
   }
 
-  private static byte[] jpeg(BufferedImage image) {
+  private static byte[] jpeg(BufferedImage image) throws IOException {
     return jpeg(new IIOImage(image, null, null), false);
   }
 
   /** A red photo. The Adobe segment says the four components are CMYK. */
-  private static byte[] cmykJpeg(int side, boolean progressive) {
+  private static byte[] cmykJpeg(int side, boolean progressive) throws IOException {
     WritableRaster raster =
         Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE, side, side, 4, null);
     byte[] data = ((DataBufferByte) raster.getDataBuffer()).getData();
@@ -332,7 +337,7 @@ class PhotoRendererTest {
   }
 
   /** At quality 1, so that colours stay sharp. */
-  private static byte[] jpeg(IIOImage image, boolean progressive) {
+  private static byte[] jpeg(IIOImage image, boolean progressive) throws IOException {
     ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     try (var stream = new MemoryCacheImageOutputStream(out)) {
@@ -344,8 +349,6 @@ class PhotoRendererTest {
         param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
       }
       writer.write(null, image, param);
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
     } finally {
       writer.dispose();
     }
@@ -369,30 +372,42 @@ class PhotoRendererTest {
     return WebpBytes.webp(WebpBytes.chunk("VP8 ", frame));
   }
 
-  private static byte[] greyAlphaPng(int grey, int alpha) {
-    var model =
-        new ComponentColorModel(
-            ColorSpace.getInstance(ColorSpace.CS_GRAY), true, false, 3, DataBuffer.TYPE_BYTE);
-    WritableRaster raster = model.createCompatibleWritableRaster(8, 8);
-    for (int i = 0; i < 64; i++) {
-      raster.setPixel(i % 8, i / 8, new int[] {grey, alpha});
-    }
-    return png(new BufferedImage(model, raster, false, null));
+  /** An 8 x 8 PNG of this depth and colour type, every row holding the same bytes. */
+  private static byte[] greyPng(int depth, int colourType, byte[] row, byte[]... chunks)
+      throws IOException {
+    return concat(
+        PngBytes.SIGNATURE,
+        PngBytes.chunk("IHDR", bytes(0, 0, 0, 8, 0, 0, 0, 8, depth, colourType, 0, 0, 0)),
+        concat(chunks),
+        PngBytes.chunk("IDAT", deflate(repeat(concat(bytes(0), row), 8), 0)),
+        PngBytes.chunk("IEND", bytes()));
   }
 
-  /** A profile, then this many megabytes of zeros, compressed as they are written. */
-  private static byte[] iccp(byte[] profile, int megabytes) {
+  /**
+   * Java's grey profile with a gamma of 1.8, so that the JPEG reader doesn't take it for its own.
+   */
+  private static byte[] greyProfile() {
+    byte[] profile = ICC_Profile.getInstance(ColorSpace.CS_GRAY).getData();
+    int curve = indexOf(profile, "curv".getBytes(StandardCharsets.US_ASCII));
+    ByteBuffer.wrap(profile).putShort(curve + 12, (short) 0x01CD);
+    return profile;
+  }
+
+  private static byte[] iccp(byte[] profile, int zeroMegabytes) throws IOException {
+    return PngBytes.chunk("iCCP", concat(bytes('p', 0, 0), deflate(profile, zeroMegabytes)));
+  }
+
+  /** The data, then this many megabytes of zeros, compressed as they are written. */
+  private static byte[] deflate(byte[] data, int zeroMegabytes) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     try (DeflaterOutputStream deflate = new DeflaterOutputStream(out)) {
-      deflate.write(profile);
+      deflate.write(data);
       byte[] megabyte = new byte[1024 * 1024];
-      for (int i = 0; i < megabytes; i++) {
+      for (int i = 0; i < zeroMegabytes; i++) {
         deflate.write(megabyte);
       }
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
     }
-    return PngBytes.chunk("iCCP", concat(bytes('p', 0, 0), out.toByteArray()));
+    return out.toByteArray();
   }
 
   /** The PNG with this chunk after its header, which ends at byte 33. */
@@ -406,12 +421,8 @@ class PhotoRendererTest {
     return profile;
   }
 
-  private static BufferedImage decode(byte[] jpeg) {
-    try {
-      return Objects.requireNonNull(ImageIO.read(new ByteArrayInputStream(jpeg)));
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
+  private static BufferedImage decode(byte[] file) throws IOException {
+    return Objects.requireNonNull(ImageIO.read(new ByteArrayInputStream(file)));
   }
 
   /** The markers of the segments up to the first scan. */

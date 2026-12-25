@@ -43,7 +43,7 @@ final class PhotoRenderer {
   static ProfileJpegs render(CheckedPhoto photo) {
     BufferedImage square;
     try {
-      BufferedImage stored = SrgbPixels.onWhite(decodeCrop(photo), PngProfile.of(photo));
+      BufferedImage stored = SrgbPixels.onWhite(decodeCrop(photo), photo);
       square = upright(stored, photo.orientation());
     } catch (IOException | RuntimeException e) {
       // A damaged file or profile can make a reader or the colour conversion throw almost anything.
@@ -52,11 +52,7 @@ final class PhotoRenderer {
     return new ProfileJpegs(jpeg(scale(square, LARGE)), jpeg(scale(square, SMALL)));
   }
 
-  /**
-   * @return the square, from the first frame of an animated file
-   * @throws io.github.jaouadioussama.pixora.user.config.ProblemException {@code PHOTO_UNSUPPORTED}
-   *     if the file is cut off or corrupt
-   */
+  /** The framed square, from the first frame of an animated file. */
   private static BufferedImage decodeCrop(CheckedPhoto photo) throws IOException {
     ImageReader reader = photo.format().reader(photo.bytes());
     try {
