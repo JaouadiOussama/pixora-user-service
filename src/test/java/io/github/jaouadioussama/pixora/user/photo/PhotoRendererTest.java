@@ -138,7 +138,7 @@ class PhotoRendererTest {
             3,
             bytes(0, 0, 0, 0, 0, 0, 0, 0),
             iccp(greyProfile(), 0),
-            PngBytes.chunk("PLTE", bytes(0, 0, 0)),
+            PngBytes.chunk("PLTE", bytes(128, 128, 128)),
             PngBytes.chunk("tRNS", bytes(0)));
     BufferedImage clear = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
     byte[] halfClear = greyPng(8, 4, repeat(bytes(0, 128), 8));
