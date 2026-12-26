@@ -14,6 +14,8 @@ interface ProfileRepository extends Repository<Profile, UUID> {
 
   Optional<Profile> findById(UUID id);
 
+  boolean existsById(UUID id);
+
   /** Reads the profile and locks its row until the transaction ends. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<Profile> findLockedById(UUID id);

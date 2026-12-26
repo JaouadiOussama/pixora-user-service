@@ -13,4 +13,5 @@ record UserProfileResponse(
     String username,
     @Nullable String displayName,
     @Nullable String bio,
-    @Nullable Photo photo) {}
+    @Nullable Photo photo,
+    boolean followedByMe) {}
