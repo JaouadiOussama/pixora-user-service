@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 record PhotoUploadRequest(String contentType, long size) {
 
   private static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/webp");
-  private static final BigInteger MAX_SIZE = BigInteger.valueOf(10 * 1024 * 1024);
+  private static final BigInteger MAX_SIZE = BigInteger.valueOf(PhotoStorage.MAX_UPLOAD_BYTES);
 
   static PhotoUploadRequest from(JsonNode body) {
     List<FieldError> errors = new ArrayList<>();
