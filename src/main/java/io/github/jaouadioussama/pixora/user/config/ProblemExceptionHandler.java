@@ -60,8 +60,8 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
     return ResponseEntity.status(exception.status()).body(problem);
   }
 
-  @ExceptionHandler(RateLimitedException.class)
-  ResponseEntity<ProblemDetail> handleRateLimited(RateLimitedException exception) {
+  @ExceptionHandler(RetryLaterException.class)
+  ResponseEntity<ProblemDetail> handleRetryLater(RetryLaterException exception) {
     return ResponseEntity.status(exception.status())
         .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
         .body(problem(exception.status(), exception.code(), exception.detail()));
