@@ -108,7 +108,7 @@ public class ProfileService {
     UUID caller = subject(jwt);
     return repository
         .findByUsername(username.toLowerCase(Locale.ROOT))
-        .map(profile -> toUserProfile(profile, follows.isFollowing(caller, profile.id())))
+        .map(profile -> toUserProfile(profile, follows.facts(caller, profile.id())))
         .orElseThrow(
             () ->
                 new ProblemException(
@@ -179,14 +179,16 @@ public class ProfileService {
     return value;
   }
 
-  private static UserProfileResponse toUserProfile(Profile profile, boolean followedByMe) {
+  private static UserProfileResponse toUserProfile(Profile profile, FollowLookup.Facts facts) {
     return new UserProfileResponse(
         profile.id(),
         profile.username(),
         profile.displayName(),
         profile.bio(),
         Photo.of(profile.photoId()),
-        followedByMe);
+        facts.followedByMe(),
+        facts.followerCount(),
+        facts.followingCount());
   }
 
   private static VersionedProfile toVersioned(Profile profile) {

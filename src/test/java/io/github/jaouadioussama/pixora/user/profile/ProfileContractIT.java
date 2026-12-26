@@ -143,7 +143,9 @@ class ProfileContractIT extends AbstractIntegrationTest {
         .doesNotContain("displayName")
         .doesNotContain("bio")
         .doesNotContain("photo")
-        .doesNotContain("null");
+        .doesNotContain("null")
+        .contains("\"followerCount\":0")
+        .contains("\"followingCount\":0");
   }
 
   @Test
@@ -158,7 +160,9 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .getResponse();
 
     contract.assertConforms("GET", GET_PROFILE, response);
-    assertThat(response.getContentAsString()).contains("\"code\":\"PROFILE_NOT_FOUND\"");
+    assertThat(response.getContentAsString())
+        .contains("\"code\":\"PROFILE_NOT_FOUND\"")
+        .doesNotContain("followerCount", "followingCount");
   }
 
   @Test
@@ -171,6 +175,7 @@ class ProfileContractIT extends AbstractIntegrationTest {
             .getResponse();
 
     contract.assertConforms("GET", GET_PROFILE, response);
+    assertThat(response.getContentAsString()).doesNotContain("followerCount", "followingCount");
   }
 
   @ParameterizedTest

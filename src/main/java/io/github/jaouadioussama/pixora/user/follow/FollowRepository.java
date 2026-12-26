@@ -1,5 +1,6 @@
 package io.github.jaouadioussama.pixora.user.follow;
 
+import io.github.jaouadioussama.pixora.user.profile.FollowLookup;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -9,7 +10,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 interface FollowRepository extends Repository<Follow, FollowId> {
 
-  boolean existsById(FollowId id);
+  /**
+   * Counts the rows on each read, so no stored counter can drift from them. One statement, so the
+   * three answers agree with each other.
+   */
+  @Query(
+      nativeQuery = true,
+      value =
+          """
+          SELECT
+            EXISTS (SELECT 1 FROM follow WHERE follower_id = :caller AND followed_id = :profile),
+            (SELECT count(*) FROM follow WHERE followed_id = :profile),
+            (SELECT count(*) FROM follow WHERE follower_id = :profile)
+          """)
+  FollowLookup.Facts facts(@Param("caller") UUID caller, @Param("profile") UUID profile);
 
   /**
    * Stores the follow unless it is there already, in one statement, so parallel calls store one row

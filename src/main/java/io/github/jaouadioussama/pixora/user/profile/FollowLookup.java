@@ -8,5 +8,12 @@ import java.util.UUID;
  */
 public interface FollowLookup {
 
-  boolean isFollowing(UUID followerId, UUID followedId);
+  Facts facts(UUID callerId, UUID profileId);
+
+  /**
+   * @param followedByMe whether the caller follows the profile's user
+   * @param followerCount how many people follow the profile's user
+   * @param followingCount how many people the profile's user follows
+   */
+  record Facts(boolean followedByMe, long followerCount, long followingCount) {}
 }

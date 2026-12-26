@@ -4,6 +4,7 @@ import static io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig.T
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
 import io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig;
 import io.github.jaouadioussama.pixora.user.contract.ContractValidator;
@@ -32,7 +33,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * Following and unfollowing, and {@code followedByMe} on a profile read. Every response is also
+ * Following and unfollowing, and what a profile read says about follows. Every response is also
  * checked against the contract, under its public path at the gateway.
  */
 @AutoConfigureMockMvc
@@ -164,6 +165,74 @@ class FollowControllerIT extends AbstractIntegrationTest {
 
     assertThat(calls).allSatisfy(call -> assertThat(call.join()).isEqualTo(204));
     assertThat(followsOf(ali)).containsExactly(sara.id());
+    assertThat(counts(sara, sara)).isEqualTo(new Counts(1, 0));
+  }
+
+  /** The rows go straight into the table, as follows made before the counts existed. */
+  @Test
+  void shouldCountTheRowsAlreadyInTheTableWithoutSwappingThem() throws Exception {
+    User ali = signedUp("ali");
+    User sara = signedUp("sara");
+    User tom = signedUp("tom");
+    User lena = signedUp("lena");
+    insertFollow(ali, sara);
+    insertFollow(tom, sara);
+    insertFollow(lena, sara);
+    insertFollow(sara, ali);
+    insertFollow(sara, tom);
+
+    Counts onSomeoneElses = counts(lena, sara);
+    Counts onHerOwn = counts(sara, sara);
+
+    assertThat(onSomeoneElses).isEqualTo(new Counts(3, 2));
+    assertThat(onHerOwn).isEqualTo(new Counts(3, 2));
+  }
+
+  @Test
+  void shouldCountZeroBothWaysForSomeoneWithNoFollows() throws Exception {
+    User ali = signedUp("ali");
+    User sara = signedUp("sara");
+    User tom = signedUp("tom");
+    follow(ali, tom.id());
+
+    Counts counts = counts(ali, sara);
+
+    assertThat(counts).isEqualTo(new Counts(0, 0));
+  }
+
+  @Test
+  void shouldMoveBothCountsOnAFollowAndBackOnAnUnfollow() throws Exception {
+    User ali = signedUp("ali");
+    User sara = signedUp("sara");
+    User tom = signedUp("tom");
+
+    follow(ali, sara.id());
+
+    assertThat(counts(tom, sara)).isEqualTo(new Counts(1, 0));
+    assertThat(counts(tom, ali)).isEqualTo(new Counts(0, 1));
+
+    unfollow(ali, sara.id());
+
+    assertThat(counts(tom, sara)).isEqualTo(new Counts(0, 0));
+    assertThat(counts(tom, ali)).isEqualTo(new Counts(0, 0));
+  }
+
+  @Test
+  void shouldCountARepeatedFollowAndUnfollowOnce() throws Exception {
+    User ali = signedUp("ali");
+    User sara = signedUp("sara");
+    User tom = signedUp("tom");
+    follow(tom, sara.id());
+
+    follow(ali, sara.id());
+    follow(ali, sara.id());
+
+    assertThat(counts(ali, sara)).isEqualTo(new Counts(2, 0));
+
+    unfollow(ali, sara.id());
+    unfollow(ali, sara.id());
+
+    assertThat(counts(ali, sara)).isEqualTo(new Counts(1, 0));
   }
 
   @Test
@@ -248,6 +317,8 @@ class FollowControllerIT extends AbstractIntegrationTest {
     }
   }
 
+  private record Counts(int followers, int following) {}
+
   private static User newUser(String name) {
     UUID id = UUID.randomUUID();
     return new User(id, name + "." + id);
@@ -282,10 +353,19 @@ class FollowControllerIT extends AbstractIntegrationTest {
         .content("{\"followerId\":\"" + sara.id() + "\"}");
   }
 
+  private Counts counts(User caller, User profile) throws Exception {
+    String json = read(caller, profile);
+    return new Counts(
+        JsonPath.read(json, "$.followerCount"), JsonPath.read(json, "$.followingCount"));
+  }
+
+  private String read(User caller, User profile) throws Exception {
+    return send(request(HttpMethod.GET, "/v1/users/" + profile.username()), caller, PROFILE)
+        .getContentAsString();
+  }
+
   private boolean followedByMe(User caller, User profile) throws Exception {
-    MockHttpServletResponse response =
-        send(request(HttpMethod.GET, "/v1/users/" + profile.username()), caller, PROFILE);
-    String json = response.getContentAsString();
+    String json = read(caller, profile);
     assertThat(json).containsPattern("\"followedByMe\":(true|false)");
     return json.contains("\"followedByMe\":true");
   }
@@ -299,6 +379,13 @@ class FollowControllerIT extends AbstractIntegrationTest {
     String method = Objects.requireNonNull(result.getRequest().getMethod());
     contract.assertConforms(method, publicPath, result.getResponse());
     return result.getResponse();
+  }
+
+  private void insertFollow(User follower, User followed) {
+    jdbc.update(
+        "INSERT INTO follow (follower_id, followed_id, created_at) VALUES (?, ?, now())",
+        follower.id(),
+        followed.id());
   }
 
   private List<UUID> followsOf(User follower) {
