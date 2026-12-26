@@ -51,8 +51,13 @@ class ProblemExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(ProblemException.class)
   ResponseEntity<ProblemDetail> handleProblem(ProblemException exception) {
-    return ResponseEntity.status(exception.status())
-        .body(problem(exception.status(), exception.code(), exception.detail()));
+    ProblemDetail problem = problem(exception.status(), exception.code(), exception.detail());
+    URI type = exception.type();
+    if (type != null) {
+      problem.setType(type);
+      problem.setTitle(exception.title());
+    }
+    return ResponseEntity.status(exception.status()).body(problem);
   }
 
   @ExceptionHandler(RateLimitedException.class)
