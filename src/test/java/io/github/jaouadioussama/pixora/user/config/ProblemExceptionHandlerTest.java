@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,6 +111,16 @@ class ProblemExceptionHandlerTest {
   }
 
   @Test
+  void shouldSendTheTypeAndTitleOfAProblemThatHasThem() throws Exception {
+    mockMvc
+        .perform(get("/v1/clash"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("https://example.test/problems#clash"))
+        .andExpect(jsonPath("$.title").value("Things clash"))
+        .andExpect(jsonPath("$.code").value("THING_CLASH"));
+  }
+
+  @Test
   void shouldReturnValidationFailedWithTheFieldErrors() throws Exception {
     mockMvc
         .perform(get("/v1/invalid"))
@@ -134,6 +145,16 @@ class ProblemExceptionHandlerTest {
     String invalid() {
       throw new ValidationFailedException(
           List.of(new ValidationFailedException.FieldError("bio", "TOO_LONG", "Too long.")));
+    }
+
+    @GetMapping("/v1/clash")
+    String clash() {
+      throw new ProblemException(
+          HttpStatus.CONFLICT,
+          "THING_CLASH",
+          "These two things clash.",
+          URI.create("https://example.test/problems#clash"),
+          "Things clash");
     }
 
     @GetMapping("/v1/gone")

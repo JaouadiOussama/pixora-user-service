@@ -24,9 +24,17 @@ public class ProfileService {
 
   private final Validator validator;
 
-  ProfileService(ProfileRepository repository, Validator validator) {
+  private final FollowLookup follows;
+
+  ProfileService(ProfileRepository repository, Validator validator, FollowLookup follows) {
     this.repository = repository;
     this.validator = validator;
+    this.follows = follows;
+  }
+
+  /** Whether a user with this id has a profile. */
+  public boolean exists(UUID id) {
+    return repository.existsById(id);
   }
 
   public VersionedProfile getOrCreate(Jwt jwt) {
@@ -92,11 +100,15 @@ public class ProfileService {
     return toVersioned(profile);
   }
 
-  /** Finds any user's public profile; the username is matched ignoring capitals. */
-  UserProfileResponse getByUsername(String username) {
+  /**
+   * Finds any user's public profile as the caller sees it; the username is matched ignoring
+   * capitals.
+   */
+  UserProfileResponse getByUsername(Jwt jwt, String username) {
+    UUID caller = subject(jwt);
     return repository
         .findByUsername(username.toLowerCase(Locale.ROOT))
-        .map(ProfileService::toUserProfile)
+        .map(profile -> toUserProfile(profile, follows.isFollowing(caller, profile.id())))
         .orElseThrow(
             () ->
                 new ProblemException(
@@ -146,7 +158,12 @@ public class ProfileService {
                         + " was not created: another profile already holds a unique value of it"));
   }
 
-  private static UUID subject(Jwt jwt) {
+  /**
+   * The caller's user id, the token's subject (ADR-0026).
+   *
+   * @throws InvalidBearerTokenException if the token has no subject that is a UUID
+   */
+  public static UUID subject(Jwt jwt) {
     try {
       return UUID.fromString(requiredClaim(jwt, "sub"));
     } catch (IllegalArgumentException e) {
@@ -162,13 +179,14 @@ public class ProfileService {
     return value;
   }
 
-  private static UserProfileResponse toUserProfile(Profile profile) {
+  private static UserProfileResponse toUserProfile(Profile profile, boolean followedByMe) {
     return new UserProfileResponse(
         profile.id(),
         profile.username(),
         profile.displayName(),
         profile.bio(),
-        Photo.of(profile.photoId()));
+        Photo.of(profile.photoId()),
+        followedByMe);
   }
 
   private static VersionedProfile toVersioned(Profile profile) {

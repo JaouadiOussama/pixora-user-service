@@ -51,8 +51,8 @@ class ProfileController {
   }
 
   @GetMapping("/{username}")
-  UserProfileResponse byUsername(@PathVariable String username) {
-    return service.getByUsername(username);
+  UserProfileResponse byUsername(@AuthenticationPrincipal Jwt jwt, @PathVariable String username) {
+    return service.getByUsername(jwt, username);
   }
 
   private static ResponseEntity<ProfileResponse> withETag(VersionedProfile profile) {
