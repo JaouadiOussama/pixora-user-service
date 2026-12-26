@@ -30,8 +30,10 @@ class ProfileServiceTest {
   private static final UUID ID = UUID.fromString("0192f5e4-7c3a-4d2e-9b1a-3f4c5d6e7f80");
 
   private final ProfileRepository repository = mock(ProfileRepository.class);
+  private final FollowLookup follows = mock(FollowLookup.class);
   private final ProfileService service =
-      new ProfileService(repository, Validation.buildDefaultValidatorFactory().getValidator());
+      new ProfileService(
+          repository, Validation.buildDefaultValidatorFactory().getValidator(), follows);
 
   @Test
   void shouldCreateProfileFromTokenClaimsWhenNoneExists() {
@@ -126,10 +128,23 @@ class ProfileServiceTest {
     Profile stored = profile("sara.k", "Sara K.", "At dusk.");
     when(repository.findByUsername("sara.k")).thenReturn(Optional.of(stored));
 
-    UserProfileResponse response = service.getByUsername("Sara.K");
+    UserProfileResponse response =
+        service.getByUsername(token("reader", "r@example.com"), "Sara.K");
 
     assertThat(response)
-        .isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null));
+        .isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, false));
+  }
+
+  @Test
+  void shouldSayWhetherTheCallerFollowsTheProfile() {
+    Profile stored = profile("sara.k", null, null);
+    when(repository.findByUsername("sara.k")).thenReturn(Optional.of(stored));
+    when(follows.isFollowing(ID, stored.id())).thenReturn(true);
+
+    UserProfileResponse response =
+        service.getByUsername(token("reader", "r@example.com"), "sara.k");
+
+    assertThat(response.followedByMe()).isTrue();
   }
 
   @Test
@@ -140,7 +155,8 @@ class ProfileServiceTest {
       Profile stored = profile("it.is", null, null);
       when(repository.findByUsername("it.is")).thenReturn(Optional.of(stored));
 
-      assertThat(service.getByUsername("IT.IS").username()).isEqualTo("it.is");
+      assertThat(service.getByUsername(token("reader", "r@example.com"), "IT.IS").username())
+          .isEqualTo("it.is");
     } finally {
       Locale.setDefault(previous);
     }
@@ -151,7 +167,8 @@ class ProfileServiceTest {
     Profile stored = profile("tom_87", null, null);
     when(repository.findByUsername("tom_87")).thenReturn(Optional.of(stored));
 
-    UserProfileResponse response = service.getByUsername("tom_87");
+    UserProfileResponse response =
+        service.getByUsername(token("reader", "r@example.com"), "tom_87");
 
     assertThat(response.displayName()).isNull();
     assertThat(response.bio()).isNull();
@@ -161,7 +178,7 @@ class ProfileServiceTest {
   void shouldThrowProfileNotFoundWhenNoAccountHasTheUsername() {
     when(repository.findByUsername("nobody")).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> service.getByUsername("Nobody"))
+    assertThatThrownBy(() -> service.getByUsername(token("reader", "r@example.com"), "Nobody"))
         .isInstanceOfSatisfying(
             ProblemException.class,
             e -> {

@@ -34,7 +34,7 @@
     <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
 
     <!-- Hub commit (full SHA, on the hub's main) whose contracts the tests validate against: ADR-0027. -->
-    <pixora.contracts.ref>0a1ca2c3785a24ba4a8205a2edb6045cd1549aa3</pixora.contracts.ref>
+    <pixora.contracts.ref>0d915aee3cb79a6c25457cfdca78a4f8ad3b00b0</pixora.contracts.ref>
 
     <sonar.organization>jaouadioussama</sonar.organization>
     <sonar.projectKey>JaouadiOussama_pixora-user-service</sonar.projectKey>

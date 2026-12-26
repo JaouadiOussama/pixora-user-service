@@ -89,9 +89,9 @@ class ProfileControllerTest {
   }
 
   @Test
-  void shouldReturnTheFourFieldsOfAnotherUsersProfileAndNeverTheEmail() throws Exception {
-    when(service.getByUsername("Sara.K"))
-        .thenReturn(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null));
+  void shouldReturnTheSetFieldsOfAnotherUsersProfileAndNeverTheEmail() throws Exception {
+    when(service.getByUsername(any(), eq("Sara.K")))
+        .thenReturn(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, true));
 
     mockMvc
         .perform(get("/v1/users/Sara.K").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
@@ -101,25 +101,27 @@ class ProfileControllerTest {
         .andExpect(jsonPath("$.username").value("sara.k"))
         .andExpect(jsonPath("$.displayName").value("Sara K."))
         .andExpect(jsonPath("$.bio").value("At dusk."))
-        .andExpect(jsonPath("$.length()").value(4));
+        .andExpect(jsonPath("$.followedByMe").value(true))
+        .andExpect(jsonPath("$.length()").value(5));
   }
 
   @Test
   void shouldOmitUnsetFieldsInsteadOfWritingNullOrEmptyStrings() throws Exception {
-    when(service.getByUsername("tom_87"))
-        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null, null));
+    when(service.getByUsername(any(), eq("tom_87")))
+        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null, null, false));
 
     mockMvc
         .perform(get("/v1/users/tom_87").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$.followedByMe").value(false))
         .andExpect(jsonPath("$.displayName").doesNotExist())
         .andExpect(jsonPath("$.bio").doesNotExist());
   }
 
   @Test
   void shouldReturn404ProblemWithTheCodeWhenTheProfileDoesNotExist() throws Exception {
-    when(service.getByUsername("nobody"))
+    when(service.getByUsername(any(), eq("nobody")))
         .thenThrow(
             new ProblemException(
                 HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "No profile has this username."));
