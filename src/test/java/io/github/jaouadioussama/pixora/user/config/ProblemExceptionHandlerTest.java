@@ -5,16 +5,19 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -121,6 +124,19 @@ class ProblemExceptionHandlerTest {
   }
 
   @Test
+  void shouldReturnTheBusyProblemWithRetryAfter() throws Exception {
+    mockMvc
+        .perform(get("/v1/busy"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(header().string(HttpHeaders.RETRY_AFTER, "2"))
+        .andExpect(jsonPath("$.status").value(503))
+        .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+        .andExpect(jsonPath("$.detail").value("Another photo is being processed, retry shortly."))
+        .andExpect(jsonPath("$.instance").value("/v1/busy"));
+  }
+
+  @Test
   void shouldReturnValidationFailedWithTheFieldErrors() throws Exception {
     mockMvc
         .perform(get("/v1/invalid"))
@@ -161,6 +177,15 @@ class ProblemExceptionHandlerTest {
     String gone() {
       throw new ProblemException(
           HttpStatus.NOT_FOUND, "THING_NOT_FOUND", "No thing has this name.");
+    }
+
+    @GetMapping("/v1/busy")
+    String busy() {
+      throw new RetryLaterException(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "SERVICE_UNAVAILABLE",
+          "Another photo is being processed, retry shortly.",
+          Duration.ofMillis(1500));
     }
 
     @GetMapping("/v1/unauthenticated")
