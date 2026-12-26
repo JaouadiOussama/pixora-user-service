@@ -1,7 +1,5 @@
 package io.github.jaouadioussama.pixora.user.photo;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
@@ -67,17 +65,23 @@ class PhotoStorage {
       if (size > MAX_UPLOAD_BYTES) {
         throw PhotoRefusals.fileTooLarge();
       }
-      try (var file = s3.getObject(request -> request.bucket(uploadsBucket).key(key(photoId)))) {
-        if (file.response().contentLength() > MAX_UPLOAD_BYTES) {
-          file.abort(); // Closing alone would read the rest of the file.
-          throw PhotoRefusals.fileTooLarge();
-        }
-        return file.readNBytes(MAX_UPLOAD_BYTES);
+      // Read inside the call: the client's time limits stop counting once getObject returns.
+      byte[] file =
+          s3.getObject(
+              request -> request.bucket(uploadsBucket).key(key(photoId)),
+              (response, body) -> {
+                if (response.contentLength() > MAX_UPLOAD_BYTES) {
+                  body.abort(); // Closing alone would read the rest of the file.
+                  return null;
+                }
+                return body.readNBytes(MAX_UPLOAD_BYTES);
+              });
+      if (file == null) {
+        throw PhotoRefusals.fileTooLarge(); // Not inside the call: the SDK would wrap it.
       }
+      return file;
     } catch (NoSuchKeyException e) {
       throw PhotoRefusals.fileMissing();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
     }
   }
 

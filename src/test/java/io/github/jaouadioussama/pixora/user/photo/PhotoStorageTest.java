@@ -8,10 +8,14 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
+import com.sun.net.httpserver.HttpServer;
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.photo.PhotoRenderer.ProfileJpegs;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -20,8 +24,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
-import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -76,6 +84,27 @@ class PhotoStorageTest {
             ProblemException.class,
             problem -> assertThat(problem.code()).isEqualTo("UPLOAD_FILE_TOO_LARGE"));
     assertThat(file.bytesRead).isZero();
+    assertThat(file.aborted).isTrue();
+  }
+
+  @Test
+  void shouldTimeOutWhenTheStorageStopsSendingHalfwayThroughTheFile() throws IOException {
+    HttpServer server = storageStoppingHalfway();
+    URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+    try (S3Client s3 =
+        S3Client.builder()
+            .endpointOverride(endpoint)
+            .region(Region.of(PROPERTIES.region()))
+            .credentialsProvider(AnonymousCredentialsProvider.create())
+            .forcePathStyle(true)
+            .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofMillis(500)))
+            .build()) {
+
+      assertThatThrownBy(() -> storage(s3).readUpload(PHOTO_ID))
+          .isInstanceOf(ApiCallTimeoutException.class);
+    } finally {
+      server.stop(0);
+    }
   }
 
   @Test
@@ -114,15 +143,40 @@ class PhotoStorageTest {
   }
 
   /** A storage whose HEAD says 5 bytes, and whose GET then announces another length. */
-  private static S3Client storageHolding(InputStream file, long announcedByGet) {
+  private static S3Client storageHolding(EndlessFile file, long announcedByGet) {
     S3Client s3 = mock(S3Client.class);
     given(s3.headObject(ArgumentMatchers.<Consumer<HeadObjectRequest.Builder>>any()))
         .willReturn(HeadObjectResponse.builder().contentLength(5L).build());
-    given(s3.getObject(ArgumentMatchers.<Consumer<GetObjectRequest.Builder>>any()))
-        .willReturn(
-            new ResponseInputStream<>(
-                GetObjectResponse.builder().contentLength(announcedByGet).build(), file));
+    given(
+            s3.getObject(
+                ArgumentMatchers.<Consumer<GetObjectRequest.Builder>>any(),
+                ArgumentMatchers.<ResponseTransformer<GetObjectResponse, byte[]>>any()))
+        .willAnswer(
+            call ->
+                call.<ResponseTransformer<GetObjectResponse, byte[]>>getArgument(1)
+                    .transform(
+                        GetObjectResponse.builder().contentLength(announcedByGet).build(),
+                        AbortableInputStream.create(file, () -> file.aborted = true)));
     return s3;
+  }
+
+  /** A storage that announces 100 bytes, sends half of them and then goes silent. */
+  private static HttpServer storageStoppingHalfway() throws IOException {
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          if (exchange.getRequestMethod().equals("HEAD")) {
+            exchange.getResponseHeaders().set("Content-Length", "100");
+            exchange.sendResponseHeaders(200, -1);
+          } else {
+            exchange.sendResponseHeaders(200, 100);
+            exchange.getResponseBody().write(new byte[50]);
+            exchange.getResponseBody().flush(); // Left open: the other half never comes.
+          }
+        });
+    server.start();
+    return server;
   }
 
   private static PhotoStorage storage(S3Client s3) {
@@ -133,6 +187,7 @@ class PhotoStorageTest {
   private static final class EndlessFile extends InputStream {
 
     private long bytesRead;
+    private boolean aborted;
 
     @Override
     public int read() {
