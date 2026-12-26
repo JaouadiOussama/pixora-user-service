@@ -91,7 +91,8 @@ class ProfileControllerTest {
   @Test
   void shouldReturnTheSetFieldsOfAnotherUsersProfileAndNeverTheEmail() throws Exception {
     when(service.getByUsername(any(), eq("Sara.K")))
-        .thenReturn(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, true));
+        .thenReturn(
+            new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, true, 12, 3));
 
     mockMvc
         .perform(get("/v1/users/Sara.K").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
@@ -102,19 +103,23 @@ class ProfileControllerTest {
         .andExpect(jsonPath("$.displayName").value("Sara K."))
         .andExpect(jsonPath("$.bio").value("At dusk."))
         .andExpect(jsonPath("$.followedByMe").value(true))
-        .andExpect(jsonPath("$.length()").value(5));
+        .andExpect(jsonPath("$.followerCount").value(12))
+        .andExpect(jsonPath("$.followingCount").value(3))
+        .andExpect(jsonPath("$.length()").value(7));
   }
 
   @Test
   void shouldOmitUnsetFieldsInsteadOfWritingNullOrEmptyStrings() throws Exception {
     when(service.getByUsername(any(), eq("tom_87")))
-        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null, null, false));
+        .thenReturn(new UserProfileResponse(ID, "tom_87", null, null, null, false, 0, 0));
 
     mockMvc
         .perform(get("/v1/users/tom_87").header(HttpHeaders.AUTHORIZATION, "Bearer " + token()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(3))
+        .andExpect(jsonPath("$.length()").value(5))
         .andExpect(jsonPath("$.followedByMe").value(false))
+        .andExpect(jsonPath("$.followerCount").value(0))
+        .andExpect(jsonPath("$.followingCount").value(0))
         .andExpect(jsonPath("$.displayName").doesNotExist())
         .andExpect(jsonPath("$.bio").doesNotExist());
   }

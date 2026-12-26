@@ -18,7 +18,7 @@ class FollowGraph implements FollowLookup {
   }
 
   @Override
-  public boolean isFollowing(UUID followerId, UUID followedId) {
-    return repository.existsById(new FollowId(followerId, followedId));
+  public Facts facts(UUID callerId, UUID profileId) {
+    return repository.facts(callerId, profileId);
   }
 }

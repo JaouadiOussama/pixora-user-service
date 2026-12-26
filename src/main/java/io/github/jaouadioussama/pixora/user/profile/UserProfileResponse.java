@@ -14,4 +14,6 @@ record UserProfileResponse(
     @Nullable String displayName,
     @Nullable String bio,
     @Nullable Photo photo,
-    boolean followedByMe) {}
+    boolean followedByMe,
+    long followerCount,
+    long followingCount) {}

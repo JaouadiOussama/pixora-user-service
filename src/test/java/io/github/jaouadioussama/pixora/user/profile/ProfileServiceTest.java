@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,11 @@ class ProfileServiceTest {
   private final ProfileService service =
       new ProfileService(
           repository, Validation.buildDefaultValidatorFactory().getValidator(), follows);
+
+  @BeforeEach
+  void nobodyFollowsAnybody() {
+    when(follows.facts(any(), any())).thenReturn(new FollowLookup.Facts(false, 0, 0));
+  }
 
   @Test
   void shouldCreateProfileFromTokenClaimsWhenNoneExists() {
@@ -132,19 +138,22 @@ class ProfileServiceTest {
         service.getByUsername(token("reader", "r@example.com"), "Sara.K");
 
     assertThat(response)
-        .isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, false));
+        .isEqualTo(new UserProfileResponse(ID, "sara.k", "Sara K.", "At dusk.", null, false, 0, 0));
   }
 
   @Test
-  void shouldSayWhetherTheCallerFollowsTheProfile() {
+  void shouldAnswerWithTheFollowFactsAboutTheCallerAndTheProfile() {
     Profile stored = profile("sara.k", null, null);
     when(repository.findByUsername("sara.k")).thenReturn(Optional.of(stored));
-    when(follows.isFollowing(ID, stored.id())).thenReturn(true);
+    UUID profileId = stored.id();
+    when(follows.facts(ID, profileId)).thenReturn(new FollowLookup.Facts(true, 12, 3));
 
     UserProfileResponse response =
         service.getByUsername(token("reader", "r@example.com"), "sara.k");
 
     assertThat(response.followedByMe()).isTrue();
+    assertThat(response.followerCount()).isEqualTo(12);
+    assertThat(response.followingCount()).isEqualTo(3);
   }
 
   @Test
