@@ -7,7 +7,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.config.RetryLaterException;
 import java.time.Duration;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
@@ -22,27 +23,20 @@ class PhotoProcessingTest {
   private static final Duration SHORT = Duration.ofMillis(100);
   private static final Duration LONG = Duration.ofSeconds(10);
 
-  /** Lets the slow work of a test end. */
-  private final CountDownLatch finish = new CountDownLatch(1);
+  /** Completing it ends the slow work of a test. */
+  private final CompletableFuture<String> finish = new CompletableFuture<>();
 
   private final AtomicBoolean started = new AtomicBoolean();
 
   @AfterEach
   void endSlowWork() {
-    finish.countDown();
+    finish.complete("finished");
   }
 
   @Test
-  void shouldReturnTheResultOfTheWork() {
-    var processing = processing(SHORT, LONG);
-
-    assertThat(processing.run(() -> "done")).isEqualTo("done");
-  }
-
-  @Test
-  void shouldAnswerBusyAndNeverStartTheWorkWhenThePermitStaysTaken() throws Exception {
+  void shouldAnswerBusyAndNeverStartTheWorkWhenThePermitStaysTaken() {
     var processing = new PhotoProcessing();
-    occupy(processing);
+    occupy(processing, finish);
     long before = System.nanoTime();
 
     var busy =
@@ -58,18 +52,18 @@ class PhotoProcessingTest {
   }
 
   @Test
-  void shouldRunTheWorkWhenThePermitIsFreedDuringTheWait() throws Exception {
+  void shouldRunTheWorkWhenThePermitIsFreedDuringTheWait() {
     var processing = processing(LONG, LONG);
-    occupy(processing);
-    finishAfter(Duration.ofMillis(200));
+    occupy(processing, finish);
+    finish.completeOnTimeout("finished", 200, TimeUnit.MILLISECONDS);
 
     assertThat(processing.run(() -> "next")).isEqualTo("next");
   }
 
   @Test
-  void shouldSayToRetryAfterAtLeastOneSecond() throws Exception {
+  void shouldSayToRetryAfterAtLeastOneSecond() {
     var processing = processing(Duration.ZERO, LONG);
-    occupy(processing);
+    occupy(processing, finish);
 
     var busy = catchThrowableOfType(RetryLaterException.class, () -> processing.run(() -> "next"));
 
@@ -91,11 +85,11 @@ class PhotoProcessingTest {
   }
 
   @Test
-  void shouldCountTheWaitForThePermitInTheTimeLimit() throws Exception {
+  void shouldCountTheWaitForThePermitInTheTimeLimit() {
     var processing = processing(LONG, Duration.ofMillis(1500));
-    var release = new CountDownLatch(1);
+    var release = new CompletableFuture<String>();
     occupy(processing, release);
-    countDownAfter(release, Duration.ofSeconds(1));
+    release.completeOnTimeout("released", 1, TimeUnit.SECONDS);
     long before = System.nanoTime();
 
     assertThatThrownBy(() -> processing.run(this::slowWork))
@@ -115,37 +109,26 @@ class PhotoProcessingTest {
         .isInstanceOf(RetryLaterException.class);
     assertThat(started).isFalse();
 
-    finish.countDown();
+    finish.complete("finished");
     assertThat(processing.run(() -> "next")).isEqualTo("next");
   }
 
   @Test
-  void shouldPassOnTheExceptionOfTheWorkAndFreeThePermit() {
+  void shouldPassOnWhatTheWorkThrowsAndFreeThePermit() {
     var processing = processing(Duration.ZERO, LONG);
     var refusal = new ProblemException(HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "No.");
-
-    assertThatThrownBy(
-            () ->
-                processing.run(
-                    () -> {
-                      throw refusal;
-                    }))
-        .isSameAs(refusal);
-    assertThat(processing.run(() -> "next")).isEqualTo("next");
-  }
-
-  @Test
-  void shouldPassOnAnErrorOfTheWorkAndFreeThePermit() {
-    var processing = processing(Duration.ZERO, LONG);
     var error = new OutOfMemoryError("too large");
+    Supplier<String> refusing =
+        () -> {
+          throw refusal;
+        };
+    Supplier<String> failing =
+        () -> {
+          throw error;
+        };
 
-    assertThatThrownBy(
-            () ->
-                processing.run(
-                    () -> {
-                      throw error;
-                    }))
-        .isSameAs(error);
+    assertThatThrownBy(() -> processing.run(refusing)).isSameAs(refusal);
+    assertThatThrownBy(() -> processing.run(failing)).isSameAs(error);
     assertThat(processing.run(() -> "next")).isEqualTo("next");
   }
 
@@ -169,9 +152,9 @@ class PhotoProcessingTest {
   }
 
   @Test
-  void shouldAnswerBusyWhenInterruptedWhileWaitingForThePermit() throws Exception {
+  void shouldAnswerBusyWhenInterruptedWhileWaitingForThePermit() {
     var processing = processing(LONG, LONG);
-    occupy(processing);
+    occupy(processing, finish);
     Thread.currentThread().interrupt();
 
     assertThatThrownBy(() -> processing.run(this::markStarted))
@@ -200,64 +183,25 @@ class PhotoProcessingTest {
     return new PhotoProcessing(permitWait, timeLimit, task -> Thread.ofVirtual().start(task));
   }
 
-  /** Takes the permit with work that runs until the test ends. */
-  private void occupy(PhotoProcessing processing) throws InterruptedException {
-    occupy(processing, finish);
-  }
-
-  /** Takes the permit with work that runs until {@code release} opens. */
-  private static void occupy(PhotoProcessing processing, CountDownLatch release)
-      throws InterruptedException {
-    var running = new CountDownLatch(1);
+  /** Takes the permit with work that runs until {@code release} completes. */
+  private static void occupy(PhotoProcessing processing, CompletableFuture<String> release) {
+    var running = new CompletableFuture<String>();
     Supplier<String> work =
         () -> {
-          running.countDown();
-          return await(release);
+          running.complete("running");
+          return release.join();
         };
     Thread.ofVirtual().start(() -> processing.run(work));
-    running.await();
+    running.join();
   }
 
+  /** Like native decoding, {@code join} doesn't stop on an interrupt. */
   private String slowWork() {
-    return await(finish);
+    return finish.join();
   }
 
   private String markStarted() {
     started.set(true);
     return "started";
-  }
-
-  private void finishAfter(Duration delay) {
-    countDownAfter(finish, delay);
-  }
-
-  private static void countDownAfter(CountDownLatch latch, Duration delay) {
-    Thread.ofVirtual()
-        .start(
-            () -> {
-              try {
-                Thread.sleep(delay);
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-              }
-              latch.countDown();
-            });
-  }
-
-  /** Like native decoding, this doesn't stop on an interrupt. */
-  private static String await(CountDownLatch latch) {
-    boolean interrupted = false;
-    while (true) {
-      try {
-        latch.await();
-        break;
-      } catch (InterruptedException e) {
-        interrupted = true;
-      }
-    }
-    if (interrupted) {
-      Thread.currentThread().interrupt();
-    }
-    return "finished";
   }
 }
