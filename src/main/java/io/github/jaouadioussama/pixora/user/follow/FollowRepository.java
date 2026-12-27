@@ -1,6 +1,8 @@
 package io.github.jaouadioussama.pixora.user.follow;
 
 import io.github.jaouadioussama.pixora.user.profile.FollowLookup;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +26,43 @@ interface FollowRepository extends Repository<Follow, FollowId> {
             (SELECT count(*) FROM follow WHERE follower_id = :profile)
           """)
   FollowLookup.Facts facts(@Param("caller") UUID caller, @Param("profile") UUID profile);
+
+  /**
+   * The people who follow {@code owner}, the newest follow first, from the one after the given
+   * position. The row comparison lets the index start at that position, however deep the page is.
+   */
+  @Query(
+      nativeQuery = true,
+      value =
+          """
+          SELECT created_at, follower_id
+          FROM follow
+          WHERE followed_id = :owner AND (created_at, follower_id) < (:createdAt, :userId)
+          ORDER BY created_at DESC, follower_id DESC
+          LIMIT :count
+          """)
+  List<FollowCursor> followers(
+      @Param("owner") UUID owner,
+      @Param("createdAt") Instant createdAt,
+      @Param("userId") UUID userId,
+      @Param("count") int count);
+
+  /** The same for the people {@code owner} follows. */
+  @Query(
+      nativeQuery = true,
+      value =
+          """
+          SELECT created_at, followed_id
+          FROM follow
+          WHERE follower_id = :owner AND (created_at, followed_id) < (:createdAt, :userId)
+          ORDER BY created_at DESC, followed_id DESC
+          LIMIT :count
+          """)
+  List<FollowCursor> following(
+      @Param("owner") UUID owner,
+      @Param("createdAt") Instant createdAt,
+      @Param("userId") UUID userId,
+      @Param("count") int count);
 
   /**
    * Stores the follow unless it is there already, in one statement, so parallel calls store one row

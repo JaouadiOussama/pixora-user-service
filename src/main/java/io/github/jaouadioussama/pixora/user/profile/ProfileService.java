@@ -5,9 +5,12 @@ import io.github.jaouadioussama.pixora.user.config.ValidationFailedException;
 import io.github.jaouadioussama.pixora.user.config.ValidationFailedException.FieldError;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,6 +38,21 @@ public class ProfileService {
   /** Whether a user with this id has a profile. */
   public boolean exists(UUID id) {
     return repository.existsById(id);
+  }
+
+  /**
+   * The id of the user with this username, matched ignoring capitals.
+   *
+   * @throws ProblemException {@code 404} if no profile has it
+   */
+  public UUID idByUsername(String username) {
+    return byUsername(username).id();
+  }
+
+  /** What a list shows of each of these users, by id, read in one query. */
+  public Map<UUID, UserSummary> summaries(Collection<UUID> ids) {
+    return repository.findByIdIn(ids).stream()
+        .collect(Collectors.toMap(Profile::id, ProfileService::toSummary));
   }
 
   public VersionedProfile getOrCreate(Jwt jwt) {
@@ -106,9 +124,13 @@ public class ProfileService {
    */
   UserProfileResponse getByUsername(Jwt jwt, String username) {
     UUID caller = subject(jwt);
+    Profile profile = byUsername(username);
+    return toUserProfile(profile, follows.facts(caller, profile.id()));
+  }
+
+  private Profile byUsername(String username) {
     return repository
         .findByUsername(username.toLowerCase(Locale.ROOT))
-        .map(profile -> toUserProfile(profile, follows.facts(caller, profile.id())))
         .orElseThrow(
             () ->
                 new ProblemException(
@@ -189,6 +211,11 @@ public class ProfileService {
         facts.followedByMe(),
         facts.followerCount(),
         facts.followingCount());
+  }
+
+  private static UserSummary toSummary(Profile profile) {
+    return new UserSummary(
+        profile.id(), profile.username(), profile.displayName(), Photo.of(profile.photoId()));
   }
 
   private static VersionedProfile toVersioned(Profile profile) {
