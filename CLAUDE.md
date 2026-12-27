@@ -48,3 +48,4 @@ The other defaults match that stack. The service listens on `8080`.
 <!-- finalize-task adds one line per mistake made twice in this repo: the rule, then the two PRs. -->
 
 - Before handing over, remove each rule of your change once and check that its own test fails: build the input so that no other check can refuse it first. (#30, #33)
+- A test of an output image checks its colours, not only its size: an all-black output must fail it. (#33, #37)
