@@ -1,6 +1,8 @@
 package io.github.jaouadioussama.pixora.user.profile;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Lock;
@@ -15,6 +17,8 @@ interface ProfileRepository extends Repository<Profile, UUID> {
   Optional<Profile> findById(UUID id);
 
   boolean existsById(UUID id);
+
+  List<Profile> findByIdIn(Collection<UUID> ids);
 
   /** Reads the profile and locks its row until the transaction ends. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
