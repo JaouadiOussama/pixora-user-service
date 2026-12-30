@@ -264,7 +264,7 @@ class PhotoSaveIT extends AbstractIntegrationTest {
     assertThat(status(theirs)).isEqualTo(status);
   }
 
-  /** The last two would be 0 if they were cut to 32 bits, or wrap around in a sum. */
+  /** 2^32 would be 0 if cut to 32 bits; the largest long would wrap around in a sum. */
   @ParameterizedTest
   @CsvSource({"-1", "4294967296", "9223372036854775807"})
   void shouldRefuseASquareOutsideThePhotoAndRetireTheUpload(long x) throws Exception {
