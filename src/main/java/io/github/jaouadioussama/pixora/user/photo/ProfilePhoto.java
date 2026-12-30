@@ -67,6 +67,10 @@ class ProfilePhoto {
     return Objects.requireNonNull(id, "the photo is not saved yet");
   }
 
+  Status status() {
+    return status;
+  }
+
   Instant createdAt() {
     return createdAt;
   }

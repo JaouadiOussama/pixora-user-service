@@ -52,6 +52,15 @@ class PhotoProcessingTest {
   }
 
   @Test
+  void shouldRunTheWorkOnANamedDaemonPlatformThread() {
+    Thread worker = new PhotoProcessing().run(Thread::currentThread);
+
+    assertThat(worker.isVirtual()).isFalse();
+    assertThat(worker.isDaemon()).isTrue();
+    assertThat(worker.getName()).isEqualTo("photo-processing");
+  }
+
+  @Test
   void shouldRunTheWorkWhenThePermitIsFreedDuringTheWait() {
     var processing = processing(LONG, LONG);
     occupy(processing, finish);

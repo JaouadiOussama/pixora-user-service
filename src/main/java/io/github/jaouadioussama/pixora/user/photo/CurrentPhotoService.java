@@ -5,7 +5,6 @@ import io.github.jaouadioussama.pixora.user.profile.ProfileService;
 import io.github.jaouadioussama.pixora.user.profile.VersionedProfile;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,17 +39,9 @@ class CurrentPhotoService {
       return profiles.changePhoto(owner, photoId);
     }
     ProfilePhoto.Status status =
-        repository
-            .findStatus(owner, photoId)
-            .orElseThrow(
-                () ->
-                    new ProblemException(
-                        HttpStatus.NOT_FOUND,
-                        "UPLOAD_NOT_FOUND",
-                        "You have no upload with this id."));
+        repository.findStatus(owner, photoId).orElseThrow(PhotoRefusals::uploadNotFound);
     if (status != ProfilePhoto.Status.CURRENT) {
-      throw new ProblemException(
-          HttpStatus.CONFLICT, "UPLOAD_EXPIRED", "This upload expired or was already used.");
+      throw PhotoRefusals.uploadExpired();
     }
     return profiles.getOrCreate(jwt);
   }
