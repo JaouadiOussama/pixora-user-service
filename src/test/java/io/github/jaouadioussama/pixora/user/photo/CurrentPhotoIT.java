@@ -34,8 +34,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Saving an upload as the current photo, and reading it back on the profile. The endpoint that does
- * it comes with the image processing, so the tests call the service.
+ * Saving an upload as the current photo, and reading it back on the profile. The tests call the
+ * service; {@link PhotoSaveEndpointIT} goes through the endpoint.
  */
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfig.class)
