@@ -14,6 +14,9 @@ interface ProfilePhotoRepository extends Repository<ProfilePhoto, UUID> {
 
   ProfilePhoto save(ProfilePhoto photo);
 
+  /** Empty for someone else's upload too. */
+  Optional<ProfilePhoto> findByIdAndProfileId(UUID id, UUID profileId);
+
   /** The user's uploads requested after this moment, the newest first. */
   List<ProfilePhoto> findByProfileIdAndCreatedAtAfterOrderByCreatedAtDesc(
       UUID profileId, Instant after, Limit limit);
