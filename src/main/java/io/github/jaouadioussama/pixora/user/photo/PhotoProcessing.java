@@ -3,12 +3,13 @@ package io.github.jaouadioussama.pixora.user.photo;
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.config.RetryLaterException;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -30,9 +31,17 @@ class PhotoProcessing {
   private final Duration timeLimit;
   private final Executor executor;
 
+  /**
+   * The work runs on a platform thread, not on a virtual one (ADR-0038): decoding never blocks, so
+   * on a virtual thread it would keep its carrier until it is done. On one CPU that stalls every
+   * other request, the caller that should give up included.
+   */
   @Autowired
   PhotoProcessing() {
-    this(PERMIT_WAIT, TIME_LIMIT, task -> Thread.ofVirtual().name("photo-processing").start(task));
+    this(
+        PERMIT_WAIT,
+        TIME_LIMIT,
+        task -> Thread.ofPlatform().daemon().name("photo-processing").start(task));
   }
 
   PhotoProcessing(Duration permitWait, Duration timeLimit, Executor executor) {
@@ -53,8 +62,8 @@ class PhotoProcessing {
   <T> T run(Supplier<T> work) {
     long start = System.nanoTime();
     takePermit();
-    FutureTask<T> task = start(work);
-    return result(task, timeLimit.toNanos() - (System.nanoTime() - start));
+    CompletableFuture<T> outcome = start(work);
+    return result(outcome, timeLimit.toNanos() - (System.nanoTime() - start));
   }
 
   private void takePermit() {
@@ -74,37 +83,37 @@ class PhotoProcessing {
   }
 
   /** The work's thread releases the permit, also when nobody waits for the result any more. */
-  private <T> FutureTask<T> start(Supplier<T> work) {
-    // Released inside the task, so the permit is free by the time the caller has the result.
-    var task =
-        new FutureTask<T>(
-            () -> {
-              try {
-                return work.get();
-              } finally {
-                permit.release();
-              }
-            });
+  private <T> CompletableFuture<T> start(Supplier<T> work) {
     boolean started = false;
     try {
-      executor.execute(task);
+      // Released inside the task, so the permit is free by the time the caller has the result.
+      CompletableFuture<T> outcome =
+          CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return work.get();
+                } finally {
+                  permit.release();
+                }
+              },
+              executor);
       started = true;
+      return outcome;
     } finally {
       if (!started) {
         permit.release();
       }
     }
-    return task;
   }
 
-  private static <T> T result(FutureTask<T> task, long nanosLeft) {
+  private static <T> T result(CompletableFuture<T> outcome, long nanosLeft) {
     try {
-      return task.get(nanosLeft, TimeUnit.NANOSECONDS);
+      return outcome.get(nanosLeft, TimeUnit.NANOSECONDS);
     } catch (TimeoutException e) {
-      throw new GaveUpException();
+      throw new GaveUpException(outcome);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new GaveUpException();
+      throw new GaveUpException(outcome);
     } catch (ExecutionException e) {
       if (e.getCause() instanceof Error error) {
         throw error;
@@ -120,8 +129,22 @@ class PhotoProcessing {
    */
   static final class GaveUpException extends ProblemException {
 
-    private GaveUpException() {
+    private final transient CompletableFuture<?> abandoned;
+
+    private GaveUpException(CompletableFuture<?> abandoned) {
       super(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "The photo could not be saved.");
+      this.abandoned = abandoned;
+    }
+
+    /** Calls the handler if the abandoned work fails, now if it already has. */
+    void onAbandonedFailure(Consumer<Throwable> handler) {
+      var _ =
+          abandoned.whenComplete(
+              (_, failure) -> {
+                if (failure != null) {
+                  handler.accept(failure);
+                }
+              });
     }
   }
 }
