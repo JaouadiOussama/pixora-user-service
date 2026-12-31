@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -80,13 +81,14 @@ public class ProfileService {
   }
 
   /**
-   * Points the user's profile at this photo, which raises its version and so changes its {@code
-   * ETag}. The caller's transaction must hold the profile's lock ({@link #lockOwnProfile}).
+   * Points the user's profile at this photo, or at none with {@code null}. A change raises its
+   * version and so changes its {@code ETag}. The caller's transaction must hold the profile's lock
+   * ({@link #lockOwnProfile}).
    *
-   * @return the profile with the photo
+   * @return the profile as it is now
    */
   @Transactional(propagation = Propagation.MANDATORY)
-  public VersionedProfile changePhoto(UUID id, UUID photoId) {
+  public VersionedProfile changePhoto(UUID id, @Nullable UUID photoId) {
     Profile profile = repository.findById(id).orElseThrow();
     profile.changePhoto(photoId);
     repository.flush();

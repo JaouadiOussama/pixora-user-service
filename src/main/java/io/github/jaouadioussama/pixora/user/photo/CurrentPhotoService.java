@@ -9,7 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Which upload is the user's current photo (ADR-0030, section 4). */
+/** Which upload is the user's current photo (ADR-0030, sections 4 and 5). */
 @Service
 class CurrentPhotoService {
 
@@ -44,6 +44,18 @@ class CurrentPhotoService {
       throw PhotoRefusals.uploadExpired();
     }
     return profiles.getOrCreate(jwt);
+  }
+
+  /**
+   * Leaves the caller without a photo and retires the one they had; with none, nothing changes. The
+   * profile is locked first, so this waits for the user's saves and patches and can't fail on their
+   * changes. The files stay for the cleanup.
+   */
+  @Transactional
+  void remove(Jwt jwt) {
+    UUID owner = profiles.lockOwnProfile(jwt);
+    repository.retireCurrent(owner, Instant.now());
+    var _ = profiles.changePhoto(owner, null);
   }
 
   /**
