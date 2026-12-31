@@ -16,6 +16,7 @@ import io.github.jaouadioussama.pixora.user.contract.ContractValidator;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
@@ -135,7 +136,7 @@ class PhotoSaveEndpointIT extends AbstractIntegrationTest {
 
     MockHttpServletResponse response = save(photo, x);
 
-    assertRefused(response, 400, "PHOTO_CROP_INVALID");
+    assertRefused(response, 400, "PHOTO_CROP_INVALID", "Invalid crop");
   }
 
   @Test
@@ -145,7 +146,7 @@ class PhotoSaveEndpointIT extends AbstractIntegrationTest {
     MockHttpServletResponse response = save(theirs);
     MockHttpServletResponse unknown = save(UUID.randomUUID());
 
-    assertRefused(response, 404, "UPLOAD_NOT_FOUND");
+    assertRefused(response, 404, "UPLOAD_NOT_FOUND", "Upload not found");
     assertThat(response.getContentAsString()).isEqualTo(unknown.getContentAsString());
   }
 
@@ -157,8 +158,8 @@ class PhotoSaveEndpointIT extends AbstractIntegrationTest {
         old);
     UUID text = upload("not a photo".getBytes(UTF_8));
 
-    assertRefused(save(old), 409, "UPLOAD_EXPIRED");
-    assertRefused(save(text), 400, "PHOTO_UNSUPPORTED");
+    assertRefused(save(old), 409, "UPLOAD_EXPIRED", "Upload expired");
+    assertRefused(save(text), 400, "PHOTO_UNSUPPORTED", "Unsupported photo");
   }
 
   @Test
@@ -243,6 +244,15 @@ class PhotoSaveEndpointIT extends AbstractIntegrationTest {
     assertThat(response.getStatus()).isEqualTo(status);
     contract.assertConforms("PUT", PUBLIC_PATH, response);
     assertThat(json(response).get("code").stringValue()).isEqualTo(code);
+  }
+
+  /** The contract has {@code type} and {@code title} only as examples: its validator skips them. */
+  private void assertRefused(
+      MockHttpServletResponse response, int status, String code, String title) throws Exception {
+    assertRefused(response, status, code);
+    assertThat(json(response).get("type").stringValue())
+        .endsWith("/problem-types.md#" + code.toLowerCase(Locale.ROOT).replace('_', '-'));
+    assertThat(json(response).get("title").stringValue()).isEqualTo(title);
   }
 
   private static JsonNode json(MockHttpServletResponse response) throws IOException {
