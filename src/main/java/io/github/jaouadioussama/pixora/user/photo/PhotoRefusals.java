@@ -1,26 +1,40 @@
 package io.github.jaouadioussama.pixora.user.photo;
 
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
+import java.net.URI;
+import java.util.Locale;
 import org.springframework.http.HttpStatus;
 
 /** Why a photo is refused, as the problems of the contract. */
 final class PhotoRefusals {
 
+  private static final String CATALOG =
+      "https://github.com/JaouadiOussama/pixora/blob/main/contracts/problem-types.md#";
+
   private PhotoRefusals() {}
 
   static ProblemException unsupported() {
-    return new ProblemException(
-        HttpStatus.BAD_REQUEST, "PHOTO_UNSUPPORTED", "The file can't be used as a photo.");
+    return catalogued(
+        HttpStatus.BAD_REQUEST,
+        "PHOTO_UNSUPPORTED",
+        "Unsupported photo",
+        "The file can't be used as a photo.");
   }
 
   static ProblemException uploadNotFound() {
-    return new ProblemException(
-        HttpStatus.NOT_FOUND, "UPLOAD_NOT_FOUND", "You have no upload with this id.");
+    return catalogued(
+        HttpStatus.NOT_FOUND,
+        "UPLOAD_NOT_FOUND",
+        "Upload not found",
+        "You have no upload with this id.");
   }
 
   static ProblemException uploadExpired() {
-    return new ProblemException(
-        HttpStatus.CONFLICT, "UPLOAD_EXPIRED", "This upload expired or was already used.");
+    return catalogued(
+        HttpStatus.CONFLICT,
+        "UPLOAD_EXPIRED",
+        "Upload expired",
+        "This upload expired or was already used.");
   }
 
   /** The storage failed, not the request. */
@@ -30,17 +44,33 @@ final class PhotoRefusals {
   }
 
   static ProblemException fileMissing() {
-    return new ProblemException(
-        HttpStatus.BAD_REQUEST, "UPLOAD_FILE_MISSING", "No file was uploaded for this upload.");
+    return catalogued(
+        HttpStatus.BAD_REQUEST,
+        "UPLOAD_FILE_MISSING",
+        "No file uploaded",
+        "No file was uploaded for this upload.");
   }
 
   static ProblemException fileTooLarge() {
-    return new ProblemException(
-        HttpStatus.BAD_REQUEST, "UPLOAD_FILE_TOO_LARGE", "The file can be at most 10 MB.");
+    return catalogued(
+        HttpStatus.BAD_REQUEST,
+        "UPLOAD_FILE_TOO_LARGE",
+        "File too large",
+        "The file can be at most 10 MB.");
   }
 
   static ProblemException cropInvalid() {
-    return new ProblemException(
-        HttpStatus.BAD_REQUEST, "PHOTO_CROP_INVALID", "The square doesn't fit in the photo.");
+    return catalogued(
+        HttpStatus.BAD_REQUEST,
+        "PHOTO_CROP_INVALID",
+        "Invalid crop",
+        "The square doesn't fit in the photo.");
+  }
+
+  /** A problem with its own entry in the hub's problem catalog, anchored after its code. */
+  private static ProblemException catalogued(
+      HttpStatus status, String code, String title, String detail) {
+    String anchor = code.toLowerCase(Locale.ROOT).replace('_', '-');
+    return new ProblemException(status, code, detail, URI.create(CATALOG + anchor), title);
   }
 }
