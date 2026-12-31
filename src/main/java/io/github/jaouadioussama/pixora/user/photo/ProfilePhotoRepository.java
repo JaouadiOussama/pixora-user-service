@@ -31,6 +31,16 @@ interface ProfilePhotoRepository extends Repository<ProfilePhoto, UUID> {
       value =
           """
           UPDATE profile_photo SET status = 'RETIRED', updated_at = :at
+          WHERE profile_id = :owner AND status = 'CURRENT'
+          """,
+      nativeQuery = true)
+  void retireCurrent(UUID owner, Instant at);
+
+  @Modifying
+  @Query(
+      value =
+          """
+          UPDATE profile_photo SET status = 'RETIRED', updated_at = :at
           WHERE profile_id = :owner AND status = 'CURRENT' AND id <> :kept
           """,
       nativeQuery = true)

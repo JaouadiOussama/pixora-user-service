@@ -77,7 +77,7 @@ class Profile {
     return photoId;
   }
 
-  void changePhoto(UUID photoId) {
+  void changePhoto(@Nullable UUID photoId) {
     this.photoId = photoId;
   }
 

@@ -4,6 +4,7 @@ import static io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig.T
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
@@ -11,6 +12,7 @@ import io.github.jaouadioussama.pixora.user.AbstractIntegrationTest;
 import io.github.jaouadioussama.pixora.user.config.ProblemException;
 import io.github.jaouadioussama.pixora.user.config.TestJwtDecoderConfig;
 import io.github.jaouadioussama.pixora.user.contract.ContractValidator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -30,12 +32,16 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Saving an upload as the current photo, and reading it back on the profile. The tests call the
- * service; {@link PhotoSaveEndpointIT} goes through the endpoint.
+ * Saving an upload as the current photo, removing it, and reading the profile back. Saves call the
+ * service ({@link PhotoSaveEndpointIT} goes through the endpoint); removals go through the
+ * endpoint.
  */
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfig.class)
@@ -50,6 +56,8 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
   @Autowired private MockMvc mockMvc;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private TransactionTemplate transaction;
+  @Autowired private PhotoCleanup cleanup;
+  @Autowired private S3Client s3;
 
   private final User sara = User.named("sara");
 
@@ -234,6 +242,123 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
     assertThat(json(me).has("displayName")).isFalse();
   }
 
+  @Test
+  void shouldAnswer204AndRemoveThePhotoFromBothProfileReads() throws Exception {
+    UUID photo = upload(sara);
+    service.makeCurrent(sara.jwt(), photo);
+    String before = eTag(me(sara));
+    resetUpdatedAt(photo);
+
+    MockHttpServletResponse response = remove(sara);
+
+    assertThat(response.getStatus()).isEqualTo(204);
+    contract.assertConforms("DELETE", "/api/v1/me/photo", response);
+    assertThat(status(photo)).isEqualTo("RETIRED");
+    assertThat(updatedSinceCreated(photo)).isTrue();
+    MockHttpServletResponse me = me(sara);
+    assertShowsNoPhoto(me);
+    assertThat(eTag(me)).isNotEqualTo(before);
+    assertShowsNoPhoto(send(get("/v1/users/" + sara.username()), User.named("omar")));
+  }
+
+  @Test
+  void shouldDeleteTheRemovedPhotosRowAndFilesOnceItIsOverAnHourOld() throws Exception {
+    UUID photo = upload(sara);
+    String raw = "profiles/" + photo;
+    List<String> jpegs = List.of(raw + "/400.jpg", raw + "/128.jpg");
+    s3.putObject(r -> r.bucket("uploads").key(raw), RequestBody.fromString("photo"));
+    jpegs.forEach(
+        key -> s3.putObject(r -> r.bucket("media").key(key), RequestBody.fromString("photo")));
+    service.makeCurrent(sara.jwt(), photo);
+    remove(sara);
+    jdbc.update(
+        "UPDATE profile_photo SET created_at = now() - make_interval(mins => 61) WHERE id = ?",
+        photo);
+
+    cleanup.run();
+
+    assertThat(exists("uploads", raw)).isFalse();
+    assertThat(jpegs).noneMatch(key -> exists("media", key));
+    assertThat(jdbc.queryForList("SELECT id FROM profile_photo WHERE id = ?", photo)).isEmpty();
+  }
+
+  @Test
+  void shouldAnswer204AndChangeNothingWhenThereIsNoPhoto() throws Exception {
+    UUID pending = upload(sara);
+    String before = eTag(me(sara));
+
+    MockHttpServletResponse response = remove(sara);
+
+    assertThat(response.getStatus()).isEqualTo(204);
+    assertThat(eTag(me(sara))).isEqualTo(before);
+    assertThat(status(pending)).isEqualTo("PENDING");
+  }
+
+  @Test
+  void shouldLeaveAnotherUsersPhotoWhenTheCallerRemovesTheirs() throws Exception {
+    service.makeCurrent(sara.jwt(), upload(sara));
+    User omar = User.named("omar");
+    me(omar);
+    UUID omars = upload(omar);
+    service.makeCurrent(omar.jwt(), omars);
+
+    remove(sara);
+
+    assertThat(status(omars)).isEqualTo("CURRENT");
+    assertShows(me(omar), omars);
+  }
+
+  @Test
+  void shouldAnswer401WhenAPhotoIsRemovedWithoutAToken() throws Exception {
+    MockHttpServletResponse response =
+        mockMvc.perform(delete("/v1/users/me/photo")).andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(401);
+    contract.assertConforms("DELETE", "/api/v1/me/photo", response);
+  }
+
+  @Test
+  void shouldKeepBothChangesWhenARemovalWaitsForAPatch() throws Exception {
+    service.makeCurrent(sara.jwt(), upload(sara));
+    String eTag = eTag(me(sara));
+
+    MockHttpServletResponse response =
+        whileUncommitted(
+            () -> assertThat(rename(sara, eTag, "Sara K.").getStatus()).isEqualTo(200),
+            () -> remove(sara));
+
+    assertThat(response.getStatus()).isEqualTo(204);
+    MockHttpServletResponse me = me(sara);
+    assertShowsNoPhoto(me);
+    assertThat(json(me).get("displayName").stringValue()).isEqualTo("Sara K.");
+  }
+
+  @Test
+  void shouldAnswer412ToAPatchThatWaitsForARemoval() throws Exception {
+    service.makeCurrent(sara.jwt(), upload(sara));
+    String eTag = eTag(me(sara));
+
+    MockHttpServletResponse response =
+        whileUncommitted(() -> remove(sara), () -> rename(sara, eTag, "Sara K."));
+
+    assertThat(response.getStatus()).isEqualTo(412);
+    MockHttpServletResponse me = me(sara);
+    assertShowsNoPhoto(me);
+    assertThat(json(me).has("displayName")).isFalse();
+  }
+
+  /** The removal locks the profile first; otherwise it misses the photo this save commits. */
+  @Test
+  void shouldRemoveThePhotoOfASaveThatIsStillRunning() throws Exception {
+    service.makeCurrent(sara.jwt(), upload(sara));
+    UUID second = upload(sara);
+
+    whileUncommitted(() -> service.makeCurrent(sara.jwt(), second), () -> remove(sara));
+
+    assertThat(status(second)).isEqualTo("RETIRED");
+    assertShowsNoPhoto(me(sara));
+  }
+
   /**
    * Runs {@code first} in a transaction that commits only once {@code second}, on another thread,
    * waits for one of its locks. The two overlap this way in every run.
@@ -272,6 +397,20 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
         .isEqualTo("/media/profiles/" + photo + "/128.jpg");
   }
 
+  private static void assertShowsNoPhoto(MockHttpServletResponse profile) {
+    assertThat(profile.getStatus()).isEqualTo(200);
+    assertThat(json(profile).has("photo")).isFalse();
+  }
+
+  private boolean exists(String bucket, String key) {
+    try {
+      s3.headObject(r -> r.bucket(bucket).key(key));
+      return true;
+    } catch (NoSuchKeyException e) {
+      return false;
+    }
+  }
+
   private UUID upload(User user) {
     return uploads.request(user.jwt(), new PhotoUploadRequest("image/jpeg", 100)).uploadId();
   }
@@ -296,6 +435,10 @@ class CurrentPhotoIT extends AbstractIntegrationTest {
 
   private MockHttpServletResponse me(User user) throws Exception {
     return send(get("/v1/users/me"), user);
+  }
+
+  private MockHttpServletResponse remove(User user) {
+    return send(delete("/v1/users/me/photo"), user);
   }
 
   private MockHttpServletResponse rename(User user, String ifMatch, String displayName) {
